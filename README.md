@@ -1,218 +1,232 @@
-# NoteSync bj
+# NoteSyncX
 
-端到端加密笔记 PWA。与老项目 `TraeProject/notesync` **完全独立**：域名、端口、数据目录、包名、仓库、localStorage 键族全部隔离。
+> 只有你能看的加密便签：电脑、手机打开同一个网址、输入同一个口令，之后打字、贴图、设提醒，几秒自动同步。服务器上只有乱码，开发者也看不到内容。
+
+![端到端加密](https://img.shields.io/badge/加密-端到端-blue)
+![多设备同步](https://img.shields.io/badge/同步-多设备-green)
+![PWA](https://img.shields.io/badge/形态-PWA%2FAPK-orange)
+![零知识](https://img.shields.io/badge/服务端-零知识-success)
 
 线上：`https://bj.xuyinji.com.cn` ｜ App 包名 `cn.xuyinji.bj` ｜ 仓库 `zchening/note`
 
-## 为什么重建
+NoteSyncX 是 NoteSync 的重写版。它和老项目完全隔离：域名、端口、数据目录、密钥存储、笔记文件都不共用。
 
-老项目 128 条 bug 里 56 条（44%）与"文本表示"有关，根因链只有一条：
+---
 
+## 普通人看得懂
+
+### 这是什么
+
+一个不用注册的私密便签。
+
+- **私密**：口令只在你自己的设备里用来生成密钥。正文、提醒、历史版本上传前都加密，服务器上是一堆看不懂的密文。
+- **同步**：同一篇笔记，电脑写完，手机几秒后就能看到。两边同时改不同段落会自动合并；真的改了同一处才让你选保留哪份，绝不偷偷覆盖。
+- **省事**：网址就是笔记名，口令就是钥匙。换设备可以扫码配对，不用再输一遍口令。
+
+### 三步开始
+
+1. 电脑打开 `https://bj.xuyinji.com.cn/你的笔记名`，`你的笔记名` 随便写英文或数字。第一次打开会让你设一个口令。
+2. 手机打开同一个网址，输入同一个口令。或者在已解锁的设备上点右上角二维码，新设备扫一下即可。
+3. 两边随便写。文字、图片、提醒都会自动同步。
+
+> 口令忘了就真的找不回来了：服务器没有你的密钥，也解不开你的笔记。换个新笔记名重新写是最安全的做法。
+
+### 能做什么
+
+- **写私密便签**：文字、链接、删除线、空行、图片都能存。
+- **自动同步**：编辑后几秒同步到其他设备；断网也能继续写，联网后自动补传。
+- **提醒**：正文里写「明天下午三点接孩子」，光标停上去点一下就能设提醒。未来最多 10 条，每条事项最多 20 字。
+- **历史版本**：每 60 秒自动留一版，也能手动打点。可预览、可恢复。
+- **扫码换机**：把收藏夹笔记的密钥装进一张加密备份码，新设备扫一下就恢复。
+- **导出图片**：把笔记做成一张好看的图，发微信或存相册。
+- **装成 App**：手机浏览器「添加到主屏幕」即可；也有安卓 APK。APK 直接加载线上网页，网页更新不用重装。
+- **让 AI 帮忙**：支持 MCP，可以让 AI 助手读写笔记、设提醒、找内容。
+
+### 用 AI 管理笔记（可选）
+
+如果你用 WorkBuddy 这类支持 MCP 的 AI 助手，可以直接说：
+
+- 「用 notesync 读一下我的笔记」
+- 「在笔记末尾加一行：明天交周报」
+- 「明天早上 9 点提醒我晨会」
+- 「笔记里都有哪些提醒」
+
+密钥在本机派生和解密，服务器照旧只见密文。
+
+### 常见问题
+
+**诊断出来一个绿色小框，怎么关？**
+
+网址里带了 `?diag`。去掉 `?diag`，并在浏览器控制台执行：
+
+```js
+localStorage.removeItem('notesync_bj_diag');
+location.replace(location.origin + location.pathname);
 ```
-contenteditable DOM 即真源
-  → 同一份内容有 N 种 HTML 字符串表示
-  → 被迫写 5 个等价性补丁函数逐个兜
-  → 补丁之间互相打架 → bug 持续增殖
-```
 
-本项目把"模型 JSON"作为唯一真源，HTML 只是渲染产物。同一份内容在磁盘上**只有一种表示**，由代码保证而非纪律保证（`canonicalize` 四条规则）。这把 N 压回 1，44% 的 bug 类别从根上消失。
+只删这一个键，不要清空整个网站数据。
 
-## 架构
+**提醒为什么手机没响？**
 
-五层，依赖单向向下：
+别的设备新建的提醒，这台手机要先打开一次 App 并解锁，系统闹钟才会排上。这是加密的必然代价。
+
+**改口令后会怎样？**
+
+正文、提醒、历史版本会用新口令重新加密。其他设备下次打开时输入新口令即可。
+
+**底栏一直“连接中”怎么办？**
+
+先强刷网页或彻底重开 APP。如果还卡，打开 `?diag` 导出诊断文件给我。不要清 App 数据，否则本地密钥和草稿会丢。
+
+### 明确做不到的事
+
+- 忘记口令无法找回，服务器也帮不了。
+- 不支持标题、列表、表格等复杂富文本。
+- 图片本身走图床，不是端到端加密；文字是加密的。
+- 手机关机的提醒依赖系统闹钟，跨设备新提醒需要本机打开一次。
+- 没有笔记列表页，必须知道网址才能打开——这本身也是隐私保护。
+
+---
+
+## 专业
+
+### 一句话架构
+
+把「模型 JSON」当唯一真源，HTML 只是渲染产物。老项目把 contenteditable 的 DOM 当真源，同一份内容有 N 种 HTML 写法，靠补丁互相兜；NoteSyncX 用 canonical 把表示压成一种，从根上消掉一类长期 bug。
 
 | 层 | 位置 | 职责 | 运行时依赖 |
 |---|---|---|---|
-| 真源层 | `packages/shared-schema` | 模型 / canonical / validator / 两层合并 / 加密信封 | **零** |
-| 编辑器 | `packages/client` | Lexical 接入 + 模型双向绑定 + 同步状态机 | Lexical |
-| 服务端 | `packages/server` | 静态托管 + 密文中继 + SSE + 限流 | **零**（仅 node: 内置） |
-| MCP | `packages/mcp` | 读写密文，全程不解密 | **零** |
-| 构建 | `tools/build.mjs` | esbuild 单文件 + 版本注入 | esbuild（仅构建时） |
+| 真源层 | `packages/shared-schema` | 模型 / canonical / 校验 / 两层合并 / 加密信封 | 零 |
+| 编辑器 | `packages/client` | Lexical 接入、同步状态机、提醒、导出 | Lexical |
+| 服务端 | `packages/server` | 静态托管、密文中继、SSE、限流 | 零 |
+| MCP | `packages/mcp` | 本机加解密后读写笔记 | 零 |
+| 构建 | `tools/build.mjs` | esbuild 打包与版本注入 | esbuild（仅构建时） |
 
-**零运行时依赖是安全属性，不是洁癖**：密钥在浏览器里，多一个运行时依赖就多一个能在 import 期读到 `CryptoKey` 的第三方代码。所以校验器手写（约 200 行）而不用 zod，服务端不用 express。
+关键不变量：canonical 幂等、往返无损、归一幂等、合并吸收与确定、拒绝确定；加密层另有 salt/iv、AAD、错误口径等约束。判据集中在 `packages/*/test`。
 
-## 核心不变量
+### 安全边界
 
-真源层用一整组测试钉死六条不变量，每条对应一类历史 bug：
+- 口令只在浏览器或本机派生密钥；`CryptoKey` 用 `extractable:false` 存 IndexedDB。
+- PBKDF2-HMAC-SHA256 600,000 次迭代；每条信封随机 salt / IV；AAD 区分 note、meta、rem、egg。
+- 写入凭据由密钥派生：能解密才能写入。服务端只存哈希，不存口令。
+- 服务端零运行时依赖，避免第三方包在 import 期接触密钥。
+- `CSP` 只在 `server.js` 一处下发；Caddy 层禁止再设，多个 CSP 会按交集生效。
+- `/api/*` 永不缓存，也不走 Service Worker 回落。
 
-1. **canonical 幂等** —— 反复序列化逐字节不变（修"保存后再打开样式变了"）
-2. **往返无损** —— `parseDoc(canonicalize(d))` 等于 `normalize(d)`
-3. **拒绝确定** —— 非法输入永远被拒且错误码稳定，不因时序变化
-4. **归一幂等** —— `normalize(normalize(d)) === normalize(d)`
-5. **合并吸收** —— `merge(a,a,b) === b` 且 `merge(a,b,a) === b`（修"同步后自己改的又回来了"）
-6. **合并确定** —— 纯函数，不修改入参，同输入同输出
-
-加密层另有 12 条安全不变量（往返、salt/iv 每次不同、错口令与篡改同一话术、AAD 不可换、envelope 自描述、哨兵串校验）。
-
-## 相对老项目的实质改进
-
-| 项 | 老项目 | 本项目 |
-|---|---|---|
-| 真源 | contenteditable DOM（HTML 非规范表示） | 模型 JSON + canonical 唯一表示 |
-| 编辑器 | 自研块级 contenteditable（44 条怪癖 bug） | Lexical（Meta，TS 原生） |
-| 密钥存储 | localStorage 明文 base64（6 处） | IndexedDB `extractable:false` CryptoKey |
-| KDF | PBKDF2 200,000 | PBKDF2 600,000（OWASP 现行线） |
-| IV | 复用（同密钥下密文可对比） | 每次随机 |
-| 用途隔离 | 无 AAD | AAD 域分离（note/meta/rem/egg） |
-| 失败锁定 | 内存 Map，重启清零 | 5 分钟 JSON 快照，启动读回 |
-| 冲突 | 静默覆盖 | 显式 Conflict 列表交 UI 选择 |
-| 依赖注入面 | 大量 CDN | esbuild 打包进单文件 |
-
-## 开发
+### 开发
 
 ```bash
 npm install
-npm run typecheck     # tsc strict + 5 项额外严格选项
-npm test              # 全量单测：真源层 / 客户端 / 服务端 / MCP 四层
-npm run test:e2e      # Playwright（需先 npm run build）
-npm run build         # esbuild 单文件 → www/
+npm run typecheck     # 三套 tsconfig
+npm test              # 真源层 / 客户端 / 服务端 / MCP 全量单测
+npm run build         # 产物到 www/
+npm run test:e2e      # Playwright，先 build
 npm run verify        # typecheck + test + build
 ```
 
-端口 8090（老项目 8080），数据目录 `C:/Services/NoteSyncBj`（老项目 `notesync`）。
+端口 `8090`（老项目是 `8080`），数据目录 `C:/Services/NoteSyncBj`。
 
-### 线上真域名验收
+更多不可踩的规则、发版步骤与环境坑见 `CLAUDE.md`、`docs/replication-discipline.md`、`docs/gotchas.md`。
 
-```bash
-npm run test:e2e:live
-```
+### 部署与发版
 
-打的是生产实例 `https://bj.xuyinji.com.cn`，覆盖 Caddy 反代 / CSP 响应头 / SSE 是否被缓冲 / 真实 Node 路由 / 端到端加密落库——这些**本地 e2e 一行都测不到**（本地跑的是内存版 API，`/api/stream/*` 直接 204）。
+- 网页部署：`_bj_deploy_web.py`，只替换 `www/` 与服务端源码，`data/` 一字节不动。
+- APK 发版：推 tag 触发 GitHub Actions；APK、OTA、GitHub Release 同进同退。
+- 版本号唯一来源是根目录 `package.json` 的 `version`。改版本必须同时改本文件、`releases/<tag>.md`。
+- `releases/<tag>.md` 是 App「检查更新」弹窗和 GitHub Release 正文的唯一来源；上限 4 条，每条 24 字。
+- APK 是壳，`capacitor.config.json` 的 `server.url` 指向线上域名，网页更新无需重装。
 
-🔴 这套用例会**在生产 `data/` 建一篇一次性笔记**（名 `live`+时间戳，避免撞用户数据），并在该用例自己的 `finally` 里删掉。删除**必须带写入凭据 `x-note-key`**：写入时客户端已按 B1 语义认领该笔记，凭据闸 `full` 档下无凭据删除一律 403 ⇒ 用例判红，且每跑一次就在生产留一篇密文笔记。凭据由生产模块 `deriveWriteKey` 现算（与客户端同源，不手写第二份派生）。
+### MCP 工具
 
-套件末尾的 `tools/check-live-e2e.mjs` 是**机械自查闸**：校验步骤数、条目总数、耗时下限三项，任一不符即判"结果不可信"并返回非 0。耗时下限 5000ms——真跑时长随环境在 8~30s 浮动（差值来自 `browser.close()` 是否等满 8s 超时），下限只负责抓"没真跑"（已知签名 ~462ms）。
+8 个工具：`note_locate`、`note_read`、`note_edit`、`note_remind`、`note_image`、`note_search`、`note_export`、`note_import`。全部走同一套 `/api/note/<id>`，图片走 `/api/upsign` 签发后直传。配置只认环境变量，默认缓存目录 `~/.notesync-bj-mcp`，禁止指向老项目。
 
-🔴 为什么要机器校验而不是人眼看输出：这套文件上栽过三次「汇总全绿但结论不可信」——顶层裸 `process.exit`（一条没跑报 1 条绿）、清理用例从未执行（生产目录每次留一篇密文笔记）、收进父测试后仍 `exit`（5 条全跑完，汇总被掐成 4 条）。三次的输出都很好读，只有"数条目 + 看时长"能发现，而人眼在长输出里数条目并不可靠，于是同一个坑踩了三次。
+---
 
-## 发版
+## 更新历史
 
-版本号唯一来源是根 `package.json` 的 `version`，构建时由 esbuild `define` 注入。改版本必须同步改**三处**：本文件的版本历史表、`releases/<tag>.md`（本版更新要点，发版必填）。
-
-```bash
-# 1. 改 package.json version
-# 2. 写 releases/vX.Y.Z.md（App「检查更新」弹窗的要点就是它，漏了 CI 直接红）
-# 3. npm run verify → 4. 提交打 tag
-git tag -a v0.1.0 -m "v0.1.0"
-git push origin main --tags
-```
-
-### 🔴 本版更新要点：`releases/<tag>.md`
-
-App「检查更新」弹窗里那几行要点**不是客户端算的**，是读服务器磁盘上 `latest_app.json` 的 `summary`；而那份 json 由 `tools/push_bj_apk.py` 从 `releases/<tag>.md` 生成。所以这份文件是弹窗内容的唯一来源，同时也是 GitHub Release 页正文——同一份文件喂两条链路，两处不会一处新一处旧。
-
-格式与硬约束（上限 4 条 / 每条 24 字、项目符号只能 `-`、不许出现链接或 `compare/` 行）见 `releases/README.md`。规则权威在 `tools/release-notes.mjs`：
-
-```bash
-node tools/check-release-notes.mjs v3.0.3   # 本地自查；CI 的 test 作业也会跑，不合规直接红
-```
-
-推送 tag 会触发 GitHub Actions 云构建 APK（`ANDROID_KEYSTORE_BASE64` / `_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` 四个 secret 已在仓库配置）。本机零 Android 依赖。
-
-CI 里有两道闸，顺序不能颠倒：**单测不绿 → build 作业不执行 → 不出包**。除了全量单测，还会在 UTC / America/New_York / Pacific/Auckland 三个时区下各跑一遍客户端单测——写死时区的断言在开发者本机（GMT+8）永远绿，只有 CI 才抓得到（真踩过：`fmtRemTime` 的 ISO 断言）。
-
-### 🔴 出包之后还有一步：上传 App 升级元数据
-
-App 查新版的唯一入口是 `GET /api/latest`，它读的是**服务器磁盘上** `APP_DIR/deploy/latest_app.json` 那份文件。
-
-这跟"部署网页 index.html"是**两件完全无关的事**——同一台机器、同一次部署动作，两者之间没有任何因果关系。网页侧验收全绿**不能**代表 App 查得到新版：老项目 v10.1.8 就是网页全绿、App 永远收不到更新，因为那份 json 压根没人上传。
-
-```bash
-# 用 gh 读该 tag 的 Release 生成（体积等字段绝手填），
-# 再传到 C:\Services\NoteSyncBj\deploy\latest_app.json
-python tools/make_latest_app.py --tag v1.0.0
-```
-
-> CI 自动发版走的是 `tools/push_bj_apk.py`（同一个作业里连 APK 一起上传），`make_latest_app.py` 是**手动补传**用的等价物。两者都从 `releases/<tag>.md` 取弹窗要点，口径一致。
-
-`make_latest_app.py` 会在四种情况下**拒绝生成**：Release 还是 draft（对外不可见，用户点更新跳 404）、没有 `.apk` 资产（传半份元数据比不传更坏，App 会显示"已是最新"）、`size` 为 0 或缺失（原生侧用 `expectedBytes` 判"下载完没"，填 0 会让截断的 APK 被当已下完，直接拉起安装器报 `packageInfo is null`）、缺 `releases/<tag>.md`（弹窗会一条要点都取不到）。
-
-真域名 e2e 的 LIVE-06 是这条链路的唯一独立判据：它分别判「有文件 → 200 + 真模块能解析 + 挑得出 .apk + `no-store`」与「无文件 → 404 + `no release metadata`」，两种状态都是合法部署态但必须各自判对。
-
-OTA 即部署：APK 是壳，页面从服务器加载，`capacitor.config.json` 的 `server.url` 指向线上域名，改完前端发版即生效。
-
-## 版本历史
+只写用户能感受到的变化；更细的工程记录看 `releases/` 和 git log。
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
-| v3.4.3 | 2026-11-12 | 修 **首屏裸 DOM**：样式或脚本没生效时，靠 `.hidden` 藏的冲突条会连同「载入中…」一起以浏览器默认样式露出，与界面风格完全不符。构建模板在 stylesheet 之前内联三条纯结构规则（零颜色、零 JS、零版本号），class 显隐契约一字不动；外链正常时由后加载的 app.css 覆盖，日常行为不变。新增 e2e 34：拦资源 404 的行为级断言＋剥离变异＋真源与产物顺序闸，先红后改。单测 1304／e2e 317／typecheck／首屏闸全绿。当次故障真因不可复原（无访问日志、壳内调试关闭），判据只复刻形状不宣称根因 |
-| v3.4.2 | 2026-11-12 | 修 **取消提醒报「canonical 往返不自洽，拒绝写入」**。v3.4.1 里挂 `span.rem` 时会把时间串从原 span 切开，取消提醒摘掉 `rem` 后，留下的几段 span 属性完全相同——而 canonical 规则会把相邻同属性 span 合成一段，于是 `canonicalize(parse(canonicalize(doc))) !== canonicalize(doc)`，`vault.save` 的幂等自检直接拒写。用户看到的是"取消不了"，而正文一个字都没变，报错文案也指不到真因。现在摘标记后立即合并相邻同属性 span（比较时剔除 `t`，避免把不同内容并错）。判据：MJS-20 仍钉「只摘标记不删字」，另在本机实测两条提醒取消成功、`reminders` 清空、正文行按预期处理 |
-| v3.4.1 | 2026-11-11 | 修 **MCP 加的提醒会自己消失、正文也没有下划线**。根因是 `note_remind` 只写 `doc.reminders`、不写正文：网页端每次加载都会跑 `reconcileReminders`，它只认「正文里能找到同一时刻时间串」的提醒，找不到就判死移除（防幽灵提醒）——于是 MCP 返回 ok、几十秒后提醒没了，全程零报错。另一面是即便提醒活着，正文没有 `span.rem` 标记也不画下划线，用户看到的同样是「没加上」。现在 add 一并做三件事：①在正文末尾写一行「时间　事项」，时间形态与网页端 `fmtRemInsert` 逐字同源（`2027-3-1 10:00`，月日不补零，`reShort` 才认得出）；②在那段文字上挂 `span.rem` 指向该提醒 id（下划线就靠它）；③覆盖同刻提醒时连正文行一起改写（否则对账会把事项刷回旧文案）。已有同刻文字行时不再重复写，只补标记。cancel/clear 同步摘掉指向已删 id 的 `rem` 标记——留着会让 `validateDoc` 抛 `E_SPAN_REM_MISSING`、整篇打不开。判据 MJS-20 翻新为「只摘标记不删字」，e2e ⑨b/⑩b 新增正文行与 rem 标记断言 |
-| v3.4.0 | 2026-11-11 | 🔴🔴 **官网首屏「活体演示」换内核（老项目 → NoteSyncX）**。ns.xuyinji.com.cn 首屏不是截图，是同源 iframe 里的真 App，父页每 400ms 驱动它（填口令/判正文揭纱/每次刷新回到《晚风记》）。换内核撞两道硬墙：① CSP `frame-ancestors 'none'` 把同源 iframe 直接挡死（浏览器按文档 URL 算 origin，反代后就是 ns 域）⇒ 改 `'self' https://ns.xuyinji.com.cn`，只放行自家官网，第三方仍嵌不了；② bj 编辑器由 Lexical 托管，官网老办法「直改 `#editor` innerHTML + 全局 addReminder」会被模型冲掉且**不落库**（刷新看到的还是上次内容，零报错）⇒ 新增 `window.__NOTESYNC_DEMO__`：整篇替换走「写真源 → 重放树 → 触发同步」，加提醒走 reconcile 正式通道（写 reminders → 对账铺标记 → 重放树）。🔴 **只在 `/demo` 这一篇挂**，其余笔记恒 undefined（演示入口，不是通用后门）。Caddy 侧 ns 块反代改指 8090 并补齐资源清单（bj 非内联单文件，运行时按绝对路径拉 html2canvas/jsQR/qrcode），`/sw.js` 刻意不反代（SW 作用域是 origin 级，会抢整站）。纯网页热更，无需新 APK |
-| v3.3.7 | 2026-10-15 | 🔴🔴 **修面板添加过提醒后正文手写时间再也加不上（用户报障）**。真因：面板插入行「时间　事项」的分隔符是全角空格，而时间识别里防幽灵提醒的那道闸判的是「匹配点之前出现过全角空格就跳过」——**整段前缀**级别 ⇒ 面板行之后**每一行**的手写相对时间（明天下午4:30／下周三／10月18日）全被作废 ⇒ 对账找不到它们 ⇒ 刚添加的提醒被判死移除（现象：点了没反应、真源里没有）。修法：闸收到**行内**（最后全角空格到匹配点之间无换行才算事项区）。**同一根因也解释了此前"提醒下划线在真机不出现"**（那些笔记都有面板插入行）。判据 unit `rem-rel-row.test.mjs` RELROW-01/02(反向)/03(承重) + e2e `33-rem-seq.test.js`，变异转红；单测 1117、e2e 全绿 |
-| v3.3.6 | 2026-10-14 | 🔴 **修添加提醒后光标跳到正文最后（用户报障）**。根因：写真源后铺标记走 `docToLexical`（清空根节点+整篇重建），**所有节点 key 换新** ⇒ 重建前保存的选区锚点按 key 全部落空，Lexical 把光标放回 root 末尾——正文一字未变、零报错，只有光标乱跳（面板添加、正文点时间添加两条路都中）。修法：新增 `caret.ts`，重建前按内容坐标读光标偏移、重建后按同口径复位，挂在写真源整篇重建／对账整篇重建／局部替换三处；只写编辑器选区、不抢 DOM 焦点。判据 e2e `32-rem-caret.test.js` REMC-E1/E2，变异转红；单测 1114、e2e 全绿、typecheck 干净；纯网页层热更 |
-| v3.3.5 | 2026-10-14 | 🔴 **修大写笔记名打不开、解锁谎报「连不上服务器」（用户报障）**。真因：服务端 ID_RE 只认小写，客户端三层放行大写（sanitizeNoteName 保留大小写 / noteNameFromPath 不归一 / 跳转原样拼 URL）→ GET /api/note/MyNote 被 400，fetchRemote 把一切非 2xx 当 offline。修法取用户方案②（老项目 v10.1.1 同规则）：①落地页输入即净化小写（输入框/预览行/URL 所见即所得）；②手输大写 URL 等旁路在解析点兜底；③收藏/换机恢复跳转源头归一；④mountEditor 地址栏拉正。彩蛋门牌全小写不受影响，手输 /SNAKE 也能进游戏。判据 unit NAME-L1~L5 + e2e NAME-E1/E2（断言解锁请求打向 /api/note/mynote），变异三层转红；单测 1119、e2e 全绿、typecheck 干净；纯 JS 无需新 APK |
-| v3.3.4 | 2026-10-14 | 🔴🔴 **修关于页 App 版本行"点点点→版本号"跳变（用户否决 v3.3.3 的「…」占位）**。v3.3.3 让 App 版本行先显占位符「…」再换真值——用户看到跳变仍难看。正确做法仿老项目 v10.2.2：① 壳内**冷启动**无条件预热原生版本号（`warmUpNativeVersion`，桥零成本零权限、结果缓存）；② 关于页打开时**优先用缓存同步显形**；③ 缓存未回则**先藏行**、桥回后**就地填空显形**（填真值再 `remove('hidden')`），绝不先显占位符，取不到保持隐藏；检查更新行始终同步显形。判据 VVW-08b 重写先红后改（壳内 mock 慢 `getVersion` 1.5s：断言 App 版本行任何时刻不出现「…」、桥回后填真值）；VVW-07/08/09 不破；单测 1109、e2e 305/306、typecheck 干净；纯 JS 无需新 APK |
-| v3.3.3 | 2026-10-14 | 🔴🔴 **修关于页弹窗闪烁——App 版本号 / 检查更新两行先隐后显**。根因：`buildAboutOverlay` 里这两行初始带 `hidden`（`display:none`），等原生桥 `getVersion()` 约 1-2s 返回才 `remove('hidden')`——中途布局位移造成界面闪一下。修法：两行**立即显示**（不再先隐后显），App 版本值先占位 `…`，桥返回后填真实版本、取不到回退 `—`（行仍显，绝不藏）；检查更新行同样即时显形。判据 VVW-08b 先红后改（壳内 mock `window.Capacitor` + 慢 `getVersion` 1.5s，断言两行在桥返回前即 `:visible`，再等 `Version` 文案落位）＋VVW-07/08/09 现有关于页判据不破；单测 1109、e2e 305/306、typecheck 干净；纯 JS 侧随网页部署即时生效，无需新 APK。**⚠️ 该「…」占位方案被用户否决，v3.3.4 改为先隐后填空。** |
-| v3.3.2 | 2026-10-14 | 🔴🔴🔴 **真修豆包润色——撤稿守卫误把润色当 IME 塌方回滚（v3.3.1 归因于零宽字符为误报）**。v3.3.1 决策实验日志钉死：润色本身替换成功（in:bi insertText comp=0，121→44），是 WithdrawGuard 在 cmp:end 后的 ending 宽限窗口里把它当「撤稿吞字」回滚到峰值 121，把润色吃掉。零宽补丁（v3.3.1 重启用）与这条路径无关——v3.3.0 接管已让 DOM 恒等于输入法串，补丁重不重启用不到润色回滚，故 v3.3.1「找回润色」是误报。修法：ending 宽限窗口原只按帧计数（evalsLeft=2），无法区分「cmp:end 同帧 flush 延迟掉字（<33ms）」与「数秒后用户点豆包的刻意润色」⇒ 新增时间收口 endingWindowMs=1500，超时 comp=0 掉字判刻意编辑不回滚（reason=ending-window-expired，飞行日志记 wd:defer）；窗口内真因（IME 同步塌方）仍照常回滚不误伤。零宽补丁维持 v3.3.1 重启用态（无回归观测）。判据 WD-11/12 先红后改＋28 e2e 全绿；单测 1109 全绿、e2e 305/306（REM-20 已知并发时序 flake，隔离跑稳定绿）、typecheck 干净 |
-| v3.3.1 | 2026-10-14 | 🔴🔴🔴 **找回豆包润色——零宽字符挡住整段替换（补丁默认重启用）【根因后证伪，真实修复见 v3.3.2】**。v3.3.0 真机日志暴露：润色失效（重复口癖留在原文）。三版文本对比锁定根因：v3.2.5（有零宽字符）重复未润色、**v3.2.7（零宽被补丁去掉）是润色后的干净版**、v3.3.0（补丁撤了零宽回归）又重复——豆包的整段润色替换按自己的文本长度计算几何，DOM 里多一个零宽字符 ⇒ 替换静默失败。v3.2.7 时只盯着塌方把这个收益漏了。本版：补丁默认启用（NS_ZSP_NO_PATCH=1 可退），口述不中断的组字接管（v3.3.0）保持。e2e 305/306（DRAFT-E1 在并行会话的 HEAD 也稳定红，非本版引起——已隔离确认） |
-| v3.3.0 | 2026-10-14 | 🔴🔴🔴 **组字接管改到 input 事件（v3.2.9 真机修正）——坏应用同任务内纠回，屏幕只见正确文本**。v3.2.9 真机日志（10:52）三事实：① Chromium **无视**输入法组字的 beforeinput preventDefault（应用照做还应用坏）⇒ beforeinput 拦截路线证伪；② 但接管让**口述连续 14 秒、310 字、内容完整**（树一直动 ⇒ 空转检测不触发 ⇒ 不 reboot 不拆会话）；③ 代价是屏幕在正确值/坏值间跳。本版修正：接管移到 onFlightI（input 事件）——浏览器应用完的**同一任务**里用输入法完整串覆盖 DOM，浏览器来不及绘制 ⇒ 用户只见正确文本；Lexical 随后读 DOM 也是正确串 ⇒ 模型恒等于输入法串。探针 setTakeover 开关＋composeFrame/botchFrame（真实流程：beforeinput+ed.update 坏应用+input）；WD-E2E-13 钉「input 到达即覆盖」（合成流会被 Lexical 自处理重应用一次，断言用包含性）。单测 1189 全绿、e2e 306/306、typecheck 干净 |
-| v3.2.9 | 2026-10-14 | 🔴🔴🔴 **实验性修复：组字接管——浏览器不再应用组字，页侧最后一搏**。判决链：塌方故障点在「浏览器把组字文本应用到文档」这一步（输入法数据完美、应用后文档腰斩；v3.2.7 补丁实验又排除零宽字符）。本版：beforeinput 捕获相位对 ≥12 字的 insertCompositionText **preventDefault + ed.update 应用输入法完整串**——树恒等于输入法串 ⇒ 守卫判据根本不命中 ⇒ 无塌方无空转。短组字（<TAKEOVER_MIN_LEN=12）留给浏览器（拼音 caret 语义不接管）。探针 setTakeover 可开关；WD-E2E-05/06/07/10 以 setTakeover(false) 隔离各自形状；WD-E2E-13 钉接管（wd:takeover 留痕、无 gate:collapse、口述续落）。风险：浏览器可能因我方 DOM 变更结束组字（失败模式＝口述全停、可回滚）；豆包对 preventDefault 的反应待真机裁决。单测 1189 全绿、e2e 306/306、typecheck 干净 |
-| v3.2.8 | 2026-10-14 | 🔴🔴 **实验证伪并撤销：Lexical 组字零宽后缀不是截断诱因**。v3.2.7 补丁真机验证：补丁本身生效（tree:frag `zw=[0] div=+0` 实证零宽字符已不在 DOM），但语音截断照旧发生（93→11，与带零宽时的 127→32 同量级）⇒ **零宽字符洗清**——它是在补偿**输入法自带的多 1 字**（豆包组字串恒比可见文本长 1，它自己的收尾字符；带零宽时 DOM=94=输入法计数反而对齐，撤掉后差值反向、塌方依旧）。本版撤销补丁恢复原始行为（`tools/patch-lexical.mjs --revert`，构建默认撤销态、`NS_ZSP_PATCH=1` 可一键重启实验）。单测 1189 全绿、e2e 305/305、typecheck 干净 |
-| v3.2.7 | 2026-10-14 | 🔴🔴🔴 **实验性修复：Lexical 组字零宽后缀补丁——治豆包口述塌方**。真机取证（tree:frag 五维数据）：Lexical 组字期每次 DOM 写入都追加 COMPOSITION_SUFFIX（Android=U+200B）⇒ DOM 比模型恒多 1 字（div=+1），且塌方发生在**完全正常的组字帧**上（输入法数据与文档吻合，浏览器应用后文档随机腰斩）。本版给 Lexical 打补丁（新增 `tools/patch-lexical.mjs`，构建前自动应用、幂等、**补丁点漂移即构建失败**——绝不静默发未打补丁的包）：组字期 DOM 不再写零宽字符 ⇒ DOM 恒等于模型。与 v3.2.2 失败的「DOM 剥离」本质不同：那个写完之后改 DOM（浏览器察觉变化 ⇒ 补偿事件 ⇒ 与守卫打架）；本补丁让后缀从不写入，浏览器从未见过零宽字符。验证：重开 App 豆包长口述 >100 字，看是否还有 `gate:collapse` 与 `div=+1`。单测 1189 全绿、e2e 305/305、typecheck 干净 |
-| v3.2.6 | 2026-10-13 | 🔴 **刷新抽卡改「每天只出现一次」**（用户报障「每次点右下角刷新都出一张卡，太频繁」；老项目本就是每次刷新必抽——权重注释按"每天点十次"定档位，但用户刷得更勤）。修法：新增 `notesync_bj_draw_day` 记账（本地 yyyyMMdd，与 greetDayKey 同口径非 UTC），**记账点在开奖兑现时**（drawConsume 真弹卡那刻）——泳道让位/8s 超时作废都不算开过，用户没看见的奖不烧当天机会，当天晚些刷新仍可出卡；drawConsume 权威闸（当日已开 ⇒ 券作废清袋，连 8s 轮询都省）+ drawRoll 同闸（当日已开 ⇒ 不落新券、不耗洗牌账）；次日首刷恢复出卡。🔴 判据 DR-08a~g 先红后改＋三重变异验证（删记账/删 roll 闸/闸恒不过各转红，恢复全绿）；DR-04d 的 lastIndexOf 锚点与新增清袋路径兼容性已核（gate 在 busy 前、lastIndexOf 取到兑现清袋）；EGGDRAW-01/02 e2e 同文件共享 localStorage 顺序已核（01 先弹先记账、02 被 pushing 拦下不 reload 不消费，互不干扰）。单测与 e2e 全绿、typecheck 干净；纯 JS 无需新 APK |
-| v3.2.5 | 2026-10-13 | 🔴🔴🔴 **第四批真机报障五条修完**。① 导出弹窗按钮溢出：`.row-btn` 的 `flex:none` 撞上全站按钮通栏 `width:100%`，两枚各 297px 不可收缩按钮并排总宽 594px 横穿弹窗（探针实测 saveBtn x=-108）⇒ 改内联 `flex:1 1 0;min-width:0` 等分收缩，判据 EXPORT-30 补禁 .row-btn + e2e M01 补几何断言（单枚/双枚两轮量框）；② 关闭叉错位到标题下方左侧：`.box-x` 是流内格子（无 absolute），必须进 `.modal-head` 才与标题同行右对齐 ⇒ head.append(h,x)+box.append(head,...)，e2e 量叉框（在盒内+上半部）；③ 保存/分享后自动关弹窗（用户拍板「点完自动关」）：保存成功=关窗即反馈（「已保存到相册」文案退场）、分享桥/网页分享/面板取消三路都自动关，真失败才留窗 ⇒ EXPORT-31 改钉三路 close()，e2e M02/M03 断言反转 + 新增 M05（失败留窗/成功自动关）；④ 导出卡页头：日期（12px 盒）与编号（11px/1.6 盒）flex-end 底对齐基线错位 ⇒ 改垂直居中，金题线/日期/编号同一视觉行（最上面的短横线是页头金题线，老项目同款设计，非 bug）；⑤ **折叠块删除**：此前无任何"删整块"的路（展开态按键不拦/收起态全是并入语义/正文收起无光标入口）⇒ 新交互=长按标题文字 ≥600ms→确认弹窗→整块删除（editor.update 进撤销栈+同步真源），三角区留给点按开合、桌面右键零影响。🔴 两个实现级坑（探针实锤）：`$getNearestNodeFromDOMNode` 只能在 editor.update 上下文调（裸 DOM 事件必炸 Lexical #337 ⇒ 长按只记 DOM 元素确认时再解节点）；门控不能复用 canEditTree（叠了 typingActive 1.5s，"打完字立刻长按"必哑 ⇒ 新增 canFoldDelete 只躲 组字/语音冷却/整段改写 三窗）。判据 FOLD-DEL1~4 + e2e FOLD-LP1~3 先红后改；单测 1068、e2e 305、typecheck 干净；纯 JS 侧无需新 APK |
-| v3.2.4 | 2026-10-13 | 🔴🔴🔴 **六条真机报障一批修完**。① 诊断弹窗秒关：连点是同一个手势，第 4 下命中时第 5 下补点落在刚展开的弹窗上被外围点击秒关（真机 incidental scroll 同理），都发生在 0.5s 入场动画结束前 ⇒ 修法 = 打开后 700ms 输入宽限期（`Date.now()-openedAt`，切后台不假过期；宽限后滚动照旧关闭）；② 诊断弹窗复制/导出按钮互换（复制在前）；③ 生成图片慢：html2canvas 198KB 点导出才拉 ⇒ 补上老项目有而 bj 缺的空闲预热 `prefetchHtml2CanvasIdle`（rIC+setTimeout 双保险、复用 loadHtml2Canvas 的 in-flight 去重），「正在生成图片…」提示条提前到组件加载之前（渲染本体不动——实测 scale 对耗时噪声大且伤清晰度）；④ **导出后提示分平台**（用户逐字拍板）：PC 照旧复制剪贴板；移动端弹窗接管——上预览图（data: URL 长按可存）、下左「保存到相册」右「分享」（新原生桥 ImgShare=ACTION_SEND 系统分享面板，与诊断报告同款）、右上角叉可关、点其他/外围不关；触屏渲染成功后分岔、复制阶梯退场（壳内假成功+微信不认剪贴板图双实锤）；保存按钮随 ImgSave 桥显隐。🔴 **分享桥要新 APK**（ImgSharePlugin+MainActivity 注册）；JS 侧随网页部署即时生效，旧壳分享按钮自动降级网页 navigator.share；⑤ 上传图片一条横线：`img-src` 没放行 `res.cloudinary.com`（P1-12 按「笔记内图片是 data URL」推的，与 Cloudinary 直传漂了三个月），上传成功但 `<img>` 加载失败 ⇒ img-src 补投递域名，判据 SRV-08b 与 upload.ts 上传主机互相绑定 + live e2e 真域名断言；⑥ 扫码落地提示改 3s 自动收起（两入口同口径，SCAN-E08）。判据 EXPORT-27~31、DIAG-17/18、MTG-E04、SCAN-E08、SRV-08b 先红后改＋双向变异；单测 1064、e2e 300、typecheck 干净 |
-| v3.2.3 | 2026-10-13 | 🔴🔴🔴 **「导出为图片并复制」补上微信那条路——复制成功顺手存一份相册**。v3.2.2 修好「壳内剪贴板假成功」后真机复测：小米自带笔记能粘、**微信还是没反应**。查证结论（多来源一致）：**微信 Android 根本不支持从剪贴板粘贴图片**，第三方实测给出的可行路径就是「先存相册 → 微信相册选图」——这是微信自己的输入实现，剪贴板写得再对也改不掉；而老项目当年「修复好了」的真相是它自己注释里写的「Android WebView 对图片写剪贴板长期不可用」⇒ 它判定小米机上落不到剪贴板档，用户当年进微信走的是后面的分享面板/预览长按。bj 现在真写进去了，反而停在微信不认的那一档。修复：壳内复制成功（且读回验证通过）后，**把同一张图再存一份进系统相册**（复用剪贴板那份 base64，走已有 ImgSave 桥，零新权限），提示语改为「已复制到剪贴板；微信请从相册选图发送」。剪贴板语义一分不变（小米笔记照旧能粘）。🔴 文案按相册结果分档：存成才敢提「相册」，没存成绝口不提（相册里没图，提了就是谎报）；相册桥缺失/失败/抛错都不影响复制本身已成功（albumSaved=false）。判据 EXPORT-24/25/26（行为级）先红后改＋双向变异；单测 1025 全绿、e2e 09-export 15/15、typecheck 干净 |
-| v3.2.2 | 2026-10-13 | 🔴🔴🔴 **修 App「导出为图片并复制」点了没进剪贴板——壳内剪贴板是假成功**。真因在 Chromium 源码：`ClipboardImpl.setImage()` 在 `mImageFileProvider == null`（WebView 宿主/Capacitor 壳恒为 null）时直接 `return`「drop it on the floor」，而 C++ 侧不检查返回值、JNI 又是 void ⇒ `navigator.clipboard.write(ClipboardItem{'image/png'})`**被静默丢弃却照常 resolve** ⇒ 阶梯在剪贴板档就 return、弹「已复制」，真正能写系统剪贴板的原生桥（ImgClip）永远轮不到——微信/小米自带笔记都粘不出。修复：① 壳内把原生桥提到剪贴板之前；② 壳内**不再**走 WebView 剪贴板那一档（会假成功）；③ 桥写完**读回验证**（新增 `ImgClip.hasImage`，三态 ok/hasImage/mime），验证为空就继续走分享/预览，绝不谎报「已复制」；旧 APK 无 `hasImage` 按「无法证伪」信任写入。判据 EXPORT-21/22/23（行为级：桥被调用/剪贴板零调用/验证落空不许 native）先红后改＋双向变异；单测 1022 全绿、e2e 09-export 15/15、typecheck 干净 |
-| v3.2.1 | 2026-10-12 | 🔴🔴 **塌方真凶锁定：组字期 DOM 比模型多 1 个零宽字符**。v3.2.0 取证日志（21:43）钉死：塌方瞬间 dom=1[55] vs tn=1[54]（DOM 比 Lexical 模型多 1 字），塌方后 8 vs 7 差值恒定；编辑器内容可见该不可见零宽字符（U+200B 族）。豆包重识别的整段替换按含零宽的几何计算 ⇒ 应用错位 ⇒ 328→51、54→7——任意长度都会发生，「长度触发」理论作废。取证升级：① 每文本节点附 Lexical 模式（normal/token/segmented/extended——零宽来源一目了然）；② DOM 侧零宽字符计数；③ DOM/模型差值（div）转变才记录（稀疏不刷屏）、塌方帧强制留照。取证无行为改动；单测 1189 全绿、e2e 296/296、typecheck 干净 |
-| v3.2.0 | 2026-10-12 | 🔴🔴🔴 **组字心跳——长组字切段，从根上避开豆包重识别触发线**。v3.1.9 取证（tree:frag）机理突破：塌方前后树都是**单 TextNode 单段落**（tn=1 前后一致）——打塌树的不是 Lexical 碎片，是浏览器/输入法自己的替换几何；且只在组字 >~100 字时发生（7 次塌方全部如此，100 字内从不出事）。用户实证自带笔记/老版本同输入法长口述无恙 ⇒ 差异在本页的组字期 DOM 处理（Lexical 对 DOM 元素的管理，待 DOM 层取证定论）。修复（组字心跳）：组字串每达 80 字自动合成一次 compositionend＋按当前内容重建——等价于用户点「完成」再点麦克风（分段口述从不触发的原理）自动化，长组字永远被切成短组字，重识别够不到触发线；合成 ce 不杀 ASR 会话（三份真机实证：reboot 后新会话照来、帧照落）。取证升级：快照加 DOM 层（contenteditable 文本节点数量/长度＋首文本节点元素与上次是否同实例，same=0 = DOM 元素被替换 = 组字区域被打断的机理实锤）。判据 WD-E2E-11（心跳触发、内容无损不翻倍、后续口述落地、无塌方可救）先红后改；既有判据以 setHeartbeatAt 阈值隔离各自形状；单测 1189 全绿、e2e 296/296、typecheck 干净 |
-| v3.1.8 | 2026-10-12 | 🔴🔴🔴 **reboot 连续救不活就升级重连——「空转无塌方」形状治本**。v3.1.7 真机日志（19:35）钉死最后一个形状：锚点死亡但**没有掉幅**——每帧 `upd len=122 d=0` 空转，塌方守卫无从拦；reboot 的「按峰值重建」是空操作（树已在峰值）⇒ ce+重建+新 cs 空转 26 秒，用户说的话全在输入法串里没落地（v3.0.18「实时流断裂」同款）。修复：reboot 加连续失败计数 `wdRebootFails`（树长纹丝不动才累计，帧一落地就归零），连续失败 2 次起（WD_REBOOT_ESCALATE_AT）**升级重连**——懒重连升级为无条件 blur/focus（10s 冷却 WD_ESCALATE_COOLDOWN_MS 防焦点风暴）：此时会话已事实死亡（用户的话一句不进），拆焦点的代价早就付了，赌宿主重新 extract 后视图对齐、后续口述能落地。判据 WD-E2E-10（第一次 reboot 不得 blur＝懒重连优先；连续失败必须升级 blur/focus 各≥1；树/真源保持峰值）先红后改＋变异。单测 1189 全绿、e2e 295/295、typecheck 干净 |
-| v3.1.7 | 2026-10-12 | 🔴🔴 **wd:sync skip 判据改看会话峰值——修「峰值上不了屏＋内容真丢」数据 bug**。v3.1.6 真机日志（18:55）钉死：懒重连 knock-back 之后，blur 取消组字把当前串 commit 进树，残串从 11 涨到 13——旧判据「树长 > 基线就 skip」命中 ⇒ 峰值 21 永远上不了屏；更严重的是冻结解除后模型被 13 字残串覆盖并 push 上行＝**内容真丢**。修复：wd:sync 到期的 skip 判据从「树长 > 基线（deferTreeLen）」改为「树长 >= 会话峰值（deferPeakLen）」——树没涨过会话峰值＝屏幕上还不是最完整的内容，必须按模型（峰值）重建；唯一例外是窗口内用户手动敲的字（v3.0.17 立的最新意图规矩，新增 `wdWindowManual` 标志：非组字 beforeinput 置位、scheduleDeferredTreeSync 归零）。判据 WD-E2E-08（collapse 探针把树抬到基线之上峰值之下 ⇒ 到期必须重建，旧判据 skip 红）、WD-E2E-09（keyboard.type 手动敲字 ⇒ 必须 skip 保留手敲字）先红后改＋双向变异；单测 1189 全绿、e2e 294/294、typecheck 干净 |
-| v3.1.6 | 2026-10-12 | 🔴🔴🔴 **自愈重建不再 blur 拆会话——「说着话被自动掐断」真凶定位＋懒重连**。用户真机日志（v3.1.5）钉死：掐断不是豆包自己停的，是守卫自愈 `wd:reboot` 里的**无条件 blur/focus**——blur 拆掉 Android 输入法连接，豆包识别会话当场死（用户没点键盘停止键，之后说的话一句都进不来；日志实证：reboot 之后再无一条 composition 帧、无新的 cmp:start）。该 blur 是 v3.0.20 为修「重建后组字帧按宿主旧视图把树打回残串」的震荡加的，副作用这次才被量化。修复：reboot 只保留「合成 compositionend＋按峰值重建」，不再无条作 blur/focus；改为**懒重连**（WD_RECONNECT_WINDOW_MS=2000 窗口）——重建后组字帧真把树打回（塌方守卫再拦截 ⇒ 宿主视图确实没对齐）才在 collapse 判定处补 blur/focus；帧能落地（树长涨过峰值）则解冻处清 flag，会话活着、口述继续进。判据 WD-E2E-07 重写：首次 reboot 不得 blur（blur=0/focus=0）＋knock-back 必须触发懒重连＋冷却期语义不变；先红后改＋变异（恢复无条件 blur ⇒ 红）。单测 1189 全绿、26/28 守卫 e2e 全绿、typecheck 干净 |
-| v3.1.5 | 2026-10-12 | 🔴🔴🔴 **语音截断守卫补拦真机形状＋诊断导出改分享面板＋首页无样式根修（CSP 双头交集）**。用户三报：① 豆包语音「说到一半被截断、继续说录不进去」——v3.1.4 真机日志钉死漏拦形状：第一跳 129→21 被 extreme 拦下冻结峰值后，第二跳 21→9 帧间只掉 12 字（<absDrop 30）且 prevLen=21（<minPrev 40），v3.1.3 的 composing-mismatch 分支被两个幅度早退闷死 ⇒ 残串落账、组字帧全程空转、屏幕钉死 9 字。修复：mismatch 指纹（组字串远长于文档**且树真在掉**）提到一切幅度阈值之前；「树纹丝不动＋串远长于树」的空转形状故意留给空转检测 reboot——两机制按形状分工（树在掉⇒拦+冻结保模型／树冻住⇒reboot 救屏幕），互不踩踏；双向变异互验（mismatch 后置⇒COMPOSE-E2E-05 红；删 drop 条件⇒WD-E2E-05/06/07 红）。顺修补解冻锚蚀低：渐进放血后再大幅塌方，锚改取水位线会话峰值而非被放血的模型长（COMPOSE-E2E-06）。② 诊断「复制成 txt」点击没反应——反馈条一直写编辑器上传条 #uploadNote，而诊断面板非编辑器态（?diag／关于页连点）照样能开（用户真机 inEditor=no）⇒ 每级反馈被 if(!el) return 咽掉。修复：反馈条收进弹窗 DOM；导出链五级——App 原生分享面板（写文件后直接拉 ACTION_SEND，一键发微信，新增 DiagExportPlugin.shareText＋file_paths 开 Documents/NoteSync）→原生落盘 Download/NoteSync→网页 navigator.share→桌面 Blob 下载→兜底复制，每级有提示、复制失败不再静默。③ 网页首页/笔记页排版全乱——**根因不是缓存错配（v3.1.4 误判，特此纠正）**：Caddy bj 块 CSP 还是 S7-b 时代值（style-src 只有 'unsafe-inline' 无 'self'），v3.1.x 起 CSS 外链成 app.css，多 CSP 头按交集生效 ⇒ 过期头把外链样式整页挡死（还挡了 PBKDF2 Blob Worker）。修复：Caddy 层删 CSP，唯一权威回归 server.js P1-12；真浏览器实测样式恢复、零违规、老项目 9 域名零回归。判据：COMPOSE-12、COMPOSE-E2E-05/06、DIAG-14 重写、DIAG-15 先红后改＋双向变异；client 1019 单测全绿、26/28 守卫 e2e 全绿、typecheck 三配置干净 |
-| v3.1.4 | 2026-10-12 | 🔴 **导出日志原生桥（a[download] 哑弹实锤再修）＋全链反馈＋按钮间距**。用户三报：① App 壳「导出日志文件」点了没反应——根因：MainActivity:167 注释与 v8.0.8 双实锤「壳内 a[download] 是哑弹」＋WebView 不实现 navigator.share ⇒ v3.1.3 的两级降级在 App 里全哑且零反馈。修复：新增原生桥 DiagExportPlugin.kt（ImgSave 同款模式、零新权限）——日志写入公开 Download/NoteSync（API29+ MediaStore.Downloads 分区存储 / pre-29 应用目录＋扫描广播），文件管理器直接可见、微信文件/USB 传电脑都从这里拿；MainActivity 显式注册。② 导出全链加 uploadNote 反馈（成功落盘位置/兜底复制告知），不再有任何一级静默；四级链＝原生桥→navigator.share（网页）→Blob 下载（桌面）→复制兜底。③ 诊断弹窗双按钮零间距视觉重合 ⇒ `.diag-box button + button { margin-top:10px }`。网页端排版乱＝v3.1.3 部署中间态缓存错配（部署完成自愈，强刷即可）。日志好消息：v3.1.3 新守卫首份真机实证 `gate:collapse composing-mismatch 58->6 d=52` 命中拦截＋峰值落账，残串不再上云。判据 DIAG-14 重写（Kotlin/Java 源入断言）＋DIAG-14b 先红后改；client 1017 全绿、typecheck 干净 |
-| v3.1.3 | 2026-10-12 | 🔴🔴🔴 **语音截断真凶补拦进守卫——「宿主替换错位」掉幅兜底＋诊断日志导出 txt**。用户真机日志抓到截断真凶：组字串 d=143 恒定、树 143→49（掉 66%，极端兜底差 6 字没过 49>42.9）→ 旧判定 single-block 放行 ⇒ 49 字残串写进真源并 push 到云端（push len=96，内容真丢）；随后 49→9（prevLen=49<extreme 的 80 下限）再次放行。指纹：**组字串没变短而树骤降**＝宿主替换区域错位把树啃了（用户删字会连组字串一起变短）。修复：decideCollapseRestore 新增 composing-mismatch 分支——组字中树长骤降且组字串仍远长于文档（>current+12）必拦，回写峰值走既有延迟同步链（peakDoc 落账＋wdFreeze＋自愈重连）；组字串长度 lastBiDataLen 由 main.ts observe 第三参喂入，不传的旧调用方行为不变。诊断面板新增「导出日志文件（.txt）」——真机剪贴板复制不全，一键把完整日志（含关键事件段）落成带时间戳文件：优先 navigator.share 系统分享面板（发微信/存文件管理器），降级 Blob+a[download] 下载。判据 COMPOSE-10（真机两次掉幅形状必须拦＋串变短反例＋向后兼容）、COMPOSE-11（observe 接线）、DIAG-14（完整导出链）先红后改；26/28 守卫 e2e 11/11 无回归；client 1016 全绿、typecheck 干净 |
-| v3.1.2 | 2026-10-12 | 🔴 **诊断弹窗"点一下就关、滑不到底"修复——滚动监听加来源判定**。用户真机报障：诊断弹窗点击任意位置就关、想下滑看底部信息也不行。根因＝关闭模态的 scroll 监听挂在 document capture 阶段**不区分滚动来源**，而诊断面板自己的内容区（.diag-pre，max-height 56vh ＋ overflow:auto）本身就是滚动容器——400 条飞行日志必然超高，用户在内容区滑到底看关键事件段时，pre 的滚动被同一个监听收到 ⇒ 面板被误判"用户滚离诊断"直接关闭。修复：onScroll 先看来源——滚动目标在模态内部（pre/box，mask.contains）一律忽略，只有模态之外的滚动（滚笔记正文）才关闭；点遮罩空白/右上角关闭键/复制按钮行为不变。判据 DIAG-08f（onScroll 必须带事件参数＋读 e.target＋mask.contains 忽略内部滚动）先红后改 |
-| v3.1.1 | 2026-10-12 | 🔴🔴 **离线草稿接入主流程兜底＋数字梗组字补扫＋关于 NoteSyncX＋MCP 接入**。draft.ts 正式接线（此前入库零调用）——推送被拦/进程被杀时草稿落本地加密存储，重开笔记弹「保留本机/使用云端」裁决条，推送成功（onPushed）才清稿；三处真缺陷实修：① 开篇裁决闸（restore 完成前装载回声帧会把云端内容当用户编辑写草稿、顶掉真离线稿，flight 实证 draft:save tag= 空标签）；② 裁决基准修正（unlockIfRemembered 缓存 miss 回 emptyDoc ⇒ 推送成功后的重开误判 conflict，restore 前基准为空文档时 fetchRemote 在线拉真云端）；③ SyncClient 新增 onPushed 无条件回调——onArchive 双闸（prev 非空且 ≠ doc）首推不调，clearDraft 永不跑，清稿挪入 onPushed（onArchive 只剩 pushAutoHistory）。数字梗（520/1314/666 等）组字提交帧被 isComposing 闸挡且 compositionend 后无补扫 ⇒ 动画要回车+退格才出现（notesync 走 word-trigger 通道幸免），compositionend 同拍补扫 scanEggTriggers。关于弹窗与关于页标题改称「关于 NoteSyncX」（用户拍板）。MCP notesync-bj 条目写入 ~/.workbuddy/mcp.json（8 工具，探针 initialize/tools/list 实证）。harness addInitScript 死功能接通（此前只 push 无消费）。判据：WIRE-02 重写钉 onPushed 唯一清稿点、RESCAN-01/02、EGG-E16（组字路径）、DRAFT-E1/E2/E3（断推草稿→裁决→回灌→推送清→云端拿到/使用云端/无草稿不误弹）；BAK-FAV-15 右界修复（slice(start) 切到文件尾把 boot() 草稿条接线误卷进反向断言——改钉函数体，变异验证红→绿）。单测 1182 全绿（schema 75/client 1012/server 68/mcp 27），typecheck 三配置全绿 |
-| v3.1.0 | 2026-10-12 | 🔴🔴 **2026-10-10 审计集中落地版**：P0 止血（P0-1 MCP 写入凭据闸接入＋凭据派生与网页端逐字节同算法/复用信封同一份 salt〔盐漂移=第二次保存起 403〕；P0-3 IME 组字闸收进 client.ts；P0-4 解锁 KDF 搬 Web Worker〔600k 次 PBKDF2 主线程冻结 13~26s→不卡 UI〕＋同盐记忆化＋失败不缓存＋无 Worker 回落，钥匙逐位等价有判据；P0-5 三方合并 LCS 规模守卫〔两档预算：顶层 64M 格拦极端规模、簇内 16M 格拦完全相异大段；超预算/分配失败一律降级冲突+采纳 left，绝不冒泡不给截断半合并；变异验证=拆簇闸整条套件挂死〕；P0-6 setDoc 不再回显自己的文本）＋服务端加固（P1-9 full 档已存在笔记首次带凭据写只登记不覆盖正文 claimOnly；P1-10 XFF 只在可信代理采信；P1-11 自报失败只锁写桶〔读写分桶，匿名自报无法再锁死读〕；P1-12 全 HTML 带 CSP；P1-13 写失败不回显异常详情＋客户端热路径诊断节流；P1-14 GET 强 ETag/304）＋工程与体验（P1-1 组字点走后链接识别 blur 复位；P1-3 历史快照按 noteId 分桶节流；P1-8 内部错误环形缓冲；P1-15 CSS 外链+app.js defer 首屏不阻塞；P1-4/5/6 e2e 子集进 CI＋首屏闸＋三端版本一致性〔www↔APK assets 逐字节 sha256，此前 cap sync 拷完不比对实测壳里 v1.0.0 零报错〕；离线草稿本地加密兜底）＋挂账缺口（远端删除路径 IME 门控下补排标记补铺〔另一台删的提醒下划线不再残留、latestDoc 不分叉〕；PAIR-15 采样窗口右界；死代码清理）。单测 1174 全绿（schema 75/client 1004/server 68/mcp 27），新增判据均变异验证，typecheck 三配置全绿 |
-|---|---|---|
-| v3.0.9 | 2026-10-11 | 🔴🔴 **诊断版：飞行记录器（先取证，再修复）**。连修四层（v3.0.5~v3.0.8）用户实测仍丢 ⇒ 「程序化动树 ⇒ InputConnection 错位」推论未打中真凶或还有看不见的路径；Android InputConnection 桌面不可复现，盲改第四层是自欺。新增 `sync/flight-recorder.ts`：ring buffer 400 条 + localStorage 持久（500ms 节流，pagehide/error 同步落盘），记录输入法事件（inputType/数据长度）、每次 update 的正文本长度时间线（**取证主动脉**）、push（长度+djb2 短哈希）、pull 各合并分支、程序化动树（setDoc/rebuild/refreshDone）、门控拦截、状态机转移、vis/error——**绝不记正文**（E2E 加密纪律）。诊断面板（连点标题 4 次 / `?diag`）追加飞行日志区块，复制按钮一并带走。日志回答一个二分问题：长度在单个输入事件内塌掉 ⇒ Lexical 的 beforeinput 拦截链内部丢（老项目裸 contenteditable、小米原生都不经过这层）；被 tree:* 砸回去 ⇒ 还有未纳管动树；vis/err 附近归零 ⇒ 重载/崩溃。另把最后一条不挂闸的整篇重建（提醒到点 refreshDone）纳入 canEditTree。判据 `flight-recorder.test.mjs`（FLIGHT-01~07，ring/跨重载/节流/截断/哈希）+ e2e `25-flight.test.js`（真实浏览器全链路：打字→capture 探针→localStorage→诊断文本，含"日志区块内无正文"反向闸）。单测 920/920、e2e 272/272、typecheck 干净 |
-| v3.0.20 | 2026-10-11 | 🔴🔴🔴 **reboot 重连宿主输入连接（blur/focus）＋冷却期——宿主视图错位震荡治本第一步**。v3.0.19 首份真机日志两层结论：① 自愈链**真实生效**（`wd:dead len=14 d=262/267` → `wd:reboot` → `upd len=111 d=0 nofx` 两次循环、内容全程没丢，诊断时刻正文=完整 111+ 字峰值，对比 v3.0.18 只剩 23 字）；② 钉死震荡真相——每次 reboot 重建 111 后**下一个组字帧立刻把树打回 14**（`upd len=14 d=-97`、`bulk drop=97` 每帧重复）：docToLexical 是程序化动树，**宿主 InputConnection 侧文档视图仍停留在 14 字残串状态**、组字 reconciliation 按旧视图操作，reboot 的内容宿主感知不到，口述不停则 dead→reboot 每 ~500ms 一轮无限震荡（实时流仍断：组字串 271 vs 树 14）。修复：① reboot 重建后 blur/focus 重连——强迫宿主重启 InputConnection、重新 extract 全文对齐视图，间隔 50ms（同步连调被 WebView 合并）；② reboot 冷却 2s——重连若无效只记 dead 取证不再 reboot（`skip cooldown`），风暴从 ~500ms 一轮压到 2s 一轮，重连成功（树长恢复增长）自然不再触发。判据 WD-E2E-07（reboot 后 editorHost blur/focus 事件真实派发＋冷却期内第二次 dead 被拦）：先红（v3.0.19 产物超时）后改绿。单测 942/942、typecheck 干净 |
-| v3.0.19 | 2026-10-11 | 🔴🔴🔴 **空转检测解耦延迟同步机制——机制收尾后锚点死亡盲区治本**。v3.0.18 首份真机日志判读：自愈链没接住断裂。尾段铁证（8.6s）：`in:bi comp=1 d=153→169` 豆包仍在转写、`upd len=23 d=0` 树长冻结在第一句、**整段 400 条无任何 `wd:` 帧**、`synthed=0`＝Lexical 组字态整场 true（cs=34 对 ce=15，多次 start 悬空）但锚点已没。根因＝**检测链挂在 `deferredTreeSyncTimer != null` 前提上**：判定帧（gate=30）在 ring 外更早时段、1200ms 窗期到期 wd:sync 收尾后 timer 已清空——锚点此时再死，检测永远不跑。修复：① 空转检测解耦机制，组字态下全程监测（composing 即检测），reboot 重建 latestDocRef（机制激活=peakDoc 落账 / 未激活=最新落账，语义一致）；② 空转判定加「树长**纹丝不动**」条件（连续帧同值才计数）——撤稿后锚点活着时全量替换逐帧追、树长帧帧在变，绝不 reboot 误杀活锚点；真机空转形状（len=23 恒定）恰好满足。判据 WD-E2E-06（判定→无组字帧→wd:sync 收尾→4 帧空转 ⇒ dead＋reboot 必须仍触发、树/真源=108）：先红（v3.0.18 盲区版超时）→ 改绿 → 反向变异（检测挂回 timer）复红，双向验证；WD-E2E-05 回归绿。单测 942/942、typecheck 干净 |
-| v3.0.18 | 2026-10-11 | 🔴🔴🔴 **锚点死亡自愈：空转取证＋强制重开组字会话，实时流断裂治本**。用户补充视角钉死最后病灶：守卫判定后实时转写流断裂——说到三四十字正文突然一跳变七八字，继续说三百字纹丝不动，点「智能识别」才回来。日志形状：尾段 `upd len=8 d=0` 冻结、组字串 `d=196→222` 增长、判定现场被 400 条 ring 高噪帧挤掉 ⇒ **撤稿操作杀死组字锚点，后续组字帧全部空转，此前四版守卫只保住峰值内容、没有恢复实时流的能力**。修复：① 锚点死亡检测（`wd:dead`）——延迟同步激活期间组字帧持续到达（composing=true）但树长不动、组字串远长于文档，连续 4 帧取证；② 死亡确认自愈（`wd:reboot`）——强制结束死会话（合成 compositionend，绕 syntheticCompose 闸，死会话可能是真 cs 开的）＋重建 peakDoc 上屏，下一帧 comp=1 孤儿分支合成新 cs 重开会话走全量插入路径，实时流自愈恢复（v3.0.12 已真机验证通道）；③ 解冻锚从「树长涨过基线」改「涨过会话峰值（deferPeakLen）」——探针实测合成 cs 锚点重建副作用树长 +1，旧判据 14>13 误解冻 peakDoc 被残串覆盖（108→13），涨过峰值才是组字恢复的真证据，wd:sync skip 仍用基线保手动打字。取证通道：飞行记录器新增关键事件独立环（KEY_CAP=100，`gate:*/wd:*/cmp:*/sel:*/orphan0/tree:*/bulk/compose:drop/err` 双写，永不被输入帧挤掉），日志末尾新增关键事件段。判据：单测 FLIGHT-09（挤爆普通 ring 后判定现场必须在关键段＋跨重载存活＋输入帧禁入，变异删双写即红）；e2e WD-E2E-05（4 帧空转 ⇒ dead＋reboot ⇒ 死会话结束＋峰值 108 上屏＋真源不被残串覆盖，变异禁 reboot 即红）；探针钉死合成 beforeinput 不产生 update flush、stallBi 须 markDirty 等价制造。单测 942/942、typecheck 干净 |
-| v3.0.17 | 2026-10-11 | 🔴🔴🔴 **组字帧改「解冻＋推迟」、观察窗 1200ms、到期查组字态**。v3.0.16 真机确认大幅改善（口述三件事 130+ 字全进文档 vs v3.0.14 的 44 字）同时钉死最后窗口期问题：`upd len=20 d=0` 冻结＋组字串 `d=193→212` 增长——帧间隔 `54351→55129 = 778ms`，**豆包语音口述有停顿、组字帧间隔可超 600ms 观察窗**，定时器在停顿中到期重建杀锚点，用户再开口述全部空转（「无帧＝组字死」对语音不成立）。修复：① 组字帧/会话开始从「取消重建」改「解冻＋推迟」（`wd:hold`）——解冻让口述内容照常进模型（树=组字串，v3.0.16 已验证），重建推迟到最后一次组字帧＋窗口；② 窗口 600→1200ms（`WD_SYNC_WINDOW_MS`，盖过实测最大帧间隔 778ms）；③ 到期时 Lexical 组字态还活着（isComposing=true，帧稀疏只是停顿）⇒ 顺延（`wd:wait`），组字态真正结束（ce/comp=0）后才允许兜底重建——**重建与活跃组字在时序上不可能相遇**。判据 26/28 E2E-03 改钉 wd:hold＋wd:wait（wd:cancel 退场）；E2E-04 加「900ms 时点尚未重建」断言钉住窗口时长；先红（v3.0.16 产物 4 条 E2E-03/04 全红）后改 8/8 绿。单测 941/941、e2e 282/283（REM-16 时段 flake）、typecheck 干净 |
-| v3.0.16 | 2026-10-11 | 🔴🔴🔴 **塌方守卫恢复也改延迟同步＋落账冻结**。v3.0.15 两份真机日志钉死残余病灶：`gate=24/25 = collapse 17 + wd 7/8`——v3.0.15 只改了撤稿守卫（wd）的恢复，塌方守卫（collapse）的恢复仍是立即 docToLexical 重建；豆包重识别修订的大幅掉幅帧（comp=1、组字活着）走 collapse 路径，**17 次立即重建仍在杀组字锚点**（尾段 `upd len=9/5 d=0` 冻结、组字串 `d=218→279` 增长 6.4s+）。v3.0.16：collapse 恢复改同款延迟同步（defer/cancel/sync 同一机制收口）。**探针钉死「落账覆盖」漏洞**：塌方判定帧落账 before 后，塌方延续帧（root.clear 与插入分多帧 flush，树=残串）走常规 reconcile 把落账覆盖成残串 ⇒ 重建残串内容照样丢——补冻结：延迟窗口内跳过 latestDoc/latestDocRef 常规同步，cancel（组字恢复，新口述优先）或 wd:sync 时解除。观察窗：组字态写入重置 600ms 窗口并吸收树长（组字死亡后重新倒数）；到期树比基线**变长**＝窗口内有手动打字写入（insertText 不走 cancel）⇒ skip 重建保住手动输入。判据 e2e 26 新增 COMPOSE-E2E-03（塌方后组字恢复→取消）/04（无恢复→树回塌方前）；变异验证（改回立即重建 ⇒ 双红）。单测 941/941、typecheck 干净 |
-| v3.0.15 | 2026-10-11 | 🔴🔴🔴 **撤稿恢复不杀组字锚点：模型先落账、树延迟同步**。v3.0.14 真机日志（第二份）确认水位线起效（`wd=5`，44 字口述内容保住）同时钉死新病灶：撤稿判定后浏览器侧组字还活着（`synthed=0`、comp=1 每帧都到，Lexical 内部组字态整场未断），立即 docToLexical 重建**杀死组字锚点**——锚点节点被销毁后每帧 insertCompositionText 全部模型空转（`upd len=9 d=0` 冻结、组字串 `d=77→93` 增长 3.5s+），继续口述一字进不了文档。改为：撤稿帧只写 latestDoc/latestDocRef，树同步延迟 600ms（`wd:defer`）；期间任何 comp=1 组字帧（onFlightBI）或真实 compositionstart（onComposeStartGuard）取消树同步（`wd:cancel`）——锚点未破坏，输入法全量串替换让文档自动追上；超时无组字帧＝组字真死，重建安全峰值上屏兜底（`wd:sync`）。判据 e2e 28 新增 WD-E2E-03（恢复→取消、文档追上组字串、绝不出现重建帧）/WD-E2E-04（无恢复→树回峰值）；变异验证（改回 v3.0.14 立即重建 ⇒ 双红）；新增 `treeTextLen` 钩子（读树非模型）。形状纪律记档：合成判据 growTo 与 withdrawTo 必须分两次 evaluate——同 evaluate 同步连发被 Lexical 合并 flush，峰值帧迟到至 comp=0 之后，会话在峰值帧无掉幅收场、撤稿帧无会话可判（探针实测 wd=0）；真机逐帧 ~40ms 无此合并。单测 941/941、typecheck 干净 |
-| v3.0.14 | 2026-10-11 | 🔴🔴🔴 **语音撤稿吞字守卫：组字会话水位线**。v3.0.13 真机计数器钉死新形状：`synthed=0 orphan=0 collapse 不增` 但 drop 多次、最终只剩第一句 13 字——丢字走「会话内渐进放血（重识别修订每步低于塌方阈值）＋收尾整段撤稿」，单帧灾难性模型全盲；e2e 探针另抓到关键时序：**compositionend 的 flush update 抢在真源被啃短之前到达**（len 未变），会话在无掉幅下收场，缩小帧到来时守卫已收工。新增 `WithdrawGuard`（与塌方守卫同点喂帧）：盯会话峰值而非单帧——composing 连续为真记峰值长度＋峰值帧文档，会话结束后真源比峰值掉超 max(12,15%) ⇒ 判撤稿回写峰值帧（组字已结束，重建不杀活组字、无对抗）。三态：active→ending→idle；**ending 宽限 2 帧**容住 ce-flush 先到的时序；**组字恢复中止判定**（宽限期内 comp=1 又到＝修订不是撤稿，峰值重续不背历史）；会话内缩水不触发、去填充词在 15% 容差内不误伤。取证：comp=0 孤儿帧记 `orphan0`（此前零痕迹）、诊断表头新增 `o0=/wd=`。判据 WD-01~10＋e2e 28（撤稿后真源回峰值、容差内不回写），先红后改。单测 941/941、e2e 278/279（REM-16 时间相关既有问题，HEAD 对照同红）、typecheck 干净 |
-| v3.0.13 | 2026-10-11 | 🔴 **取证加固（零行为变更）**。v3.0.12 真机日志复盘：贴出的 ring 末尾段**没有丢字**——组字串逐帧全长替换、真源 1:1 跟随（upd len 与 data 长度逐帧相等）、合并干净推送成功；每帧 `in:i comp=1` 无 `sel:orphaned` ⇒ 窗口内 `ed.isComposing()===true`（组字态成立）。但 ring 滚动+`in:bi` 不记 `comp=` ⇒ **无法钉死①是否触发过**。补三处：① 飞行记录器新增**会话级全程计数**（按 type 计数，不随 ring 淘汰、跨重载、清空归零），诊断表头扩展 `全程 upd/synthed/orphan/cs/ce/collapse/drop/bulk/gate/tree`——贴日志的任何一段都能钉死①触发与守卫拦截；② `in:bi` 补记 `comp=` 位（Android 宿主 beforeinput.isComposing 是否可靠是反推①触发链的前提）；③ 诊断 `editor=` 截断 70→160（70 字符只剩第一个字）。判据 FLIGHT-08（ring 挤 50 条后计数仍 450、跨重载读回、表头带摘要）+ DIAG-13（150 字符完整出现），先红后改。单测 931/931、typecheck 干净 |
-| v3.0.12 | 2026-10-11 | 🔴🔴🔴 **豆包丢字治本：孤儿组字自动补 compositionstart**。豆包只发 `insertCompositionText` 不发 `compositionstart` ⇒ Lexical `isComposing()` 恒 false ⇒ 每帧落**孤儿 composition 分支**只回灌 anchor 单节点（v3.0.10/11 守卫只能塌方后回退＝治标）。现于 editorHost **capture 相位、赶在 Lexical beforeinput 之前**检测「insertCompositionText＋isComposing 但未组字」同步合成 `compositionstart`，让 Lexical 走全量插入路径（守卫降级为兜底，协同不互斥）；1500ms 无真实组字自动 `compositionend` 收口，真实组字到达即交还。③ 重建重锚：`docToLexical` 末尾选区脱锚（锚不在 root 子树）即重锚到最后叶子末尾；关弹窗归还焦点同样重锚，且**以「焦点真落回编辑器」为闸**防 Lexical commit 隐式聚焦在触屏弹软键盘（归还函数命名 `restoreFocusAndReanchor`，**不得**与模块级守卫版同名——内层遮蔽会劫持全部关闭路径，VVW-26 实测）。⑤ 组字中真源变短埋点 `compose:drop`。判据 e2e 27（VOICE-01/02/03）＋26 COMPOSE-E2E-02 升级为①与守卫协同判据；变异验证：删合成派发 ⇒ VOICE-01 红、VOICE-02 仍绿（③ 独立兜底），恢复全绿。单测 929/929、e2e 277/277、typecheck 干净 |
-| v3.0.11 | 2026-10-11 | 🔴🔴🔴 **豆包丢字看门狗激活缺陷修复（v3.0.10 漏拦收口）**。v3.0.10 的守卫 `active` 只由 `compositionstart` 设，而豆包智能整理只发 `insertCompositionText`、不发 `compositionstart` ⇒ 看门狗从不触发、正文照旧被吞。改由输入事件流的 `isComposing` 驱动激活（不再只靠 `compositionstart`），`lastLen` 每帧维护使漏 `compositionstart` 时 `prevLen` 仍正确；正常打字每帧只增删几字、且塌方帧 `isComposing` 为真，两类都误拦不到。判据新增 COMPOSE-09（漏 `compositionstart` 塌方仍回退）+ e2e COMPOSE-E2E-02（真实 `beforeinput` 模拟豆包入口、绝不发 `compositionstart` 验证救回）。单测 929/929、e2e 274/274、typecheck 干净 |
-| v3.0.10 | 2026-10-11 | 🔴🔴🔴 **豆包丢字真凶落定 + 收口修复（v3.0.5~v3.0.9 终章）**。v3.0.9 飞行记录器钉死：丢字发生在**单个 insertCompositionText 事件内部、全程零 tree:\* / gate:\*** ⇒ 前四层修的「程序化动树」全没触发，真凶是 **Lexical 原生合成回灌**：composition 模型基于单个 TextNode（composition key = anchor 节点），`$updateSelectedTextFromDOM` 只读 anchor 那一个 DOM 节点的文本写回那一个节点；豆包「智能整理」把整篇正文作**一个跨段组字串**替换，浏览器把正文收进 anchor、其余段落 DOM 移除时，Lexical 只回灌 anchor 那 19 字，其余 97 字随模型 reconcile 被吞（单条 update 116→19）。新模块 `sync/compose-guard.ts`：update 监听里检测「合成进行中 + 单帧灾难性塌方」（绝对丢 ≥30 且相对 ≥50%，跨段合成或>70% 极端塌方双保险），命中即把真源**回退到塌方前那帧并重建树**，损坏态不写回真源/远端；正常打字每帧只几个字增删碰不到。判据 `compose-guard.test.mjs`（COMPOSE-01~08，纯函数+状态机）+ e2e `26-compose-collapse.test.js`（真实 compositionstart + 真实 ed.update 塌方，戳进同一 update 监听验证救回，飞行留 gate:collapse/cmp:start）。单测 928/928、e2e 273/273、typecheck 干净 |
-| v3.0.8 | 2026-10-11 | 🔴🔴 **智能整理丢字第三层：时间窗盖不住批次间隙 ⇒ 改用结构痕迹触发「整段改写会话窗口」**。v3.0.7 后仍丢——承认此前没说透的事实：豆包「智能整理」= 大段删除 → 静默（"识别优化中"）→ 分批插入，删除与批次的静默**可远超** 1.5s 活跃期 + 4s 冷却 ⇒ 旧门控按时间判定"没在输入"开门，期间任何程序化动树（整篇重建/补铺/链接识别）都让 InputConnection 文本视图与 DOM 错位 ⇒ 下次 commitText 按旧偏移 ⇒ 前几段被整段替换。修法：某次编辑删掉 ≥8 字符 ⇒ `noteBulkEdit()` 开**固定 6s**（不滑动、打字不续窗）会话窗口，窗口内 `canEditTree()` 恒不放行——回灌（合并结果/采纳远端）、提醒标记补铺、链接识别全部改判这道更严的闸，`canApply()` 语义原封不动（client.ts 依赖随之改名 `imeCanEditTree`，回灌与推进 base 同进同退的 P0-3 纪律不变）；6s 后必然放行，下轮轮询自动重试。判据 `test/sync-ime-bulk.test.mjs`（SYNC-IME-BULK-01~05，时钟全注入）；变异四向验证（摘窗口闸/摘记时/改成续窗/污染 canApply 各有对应红）。⚠️ 实测后撤掉一条改动并记档：曾把同款门控接进折叠自动建组，e2e FOLD-12 直接超时——`$promoteFoldMarks` **锚定光标所在行**，顺延后锚已换行 ⇒ `[折叠]` 永远建不了组；**对选择区锚定的手术"推迟"本身就是语义损坏**，且它在整段改写期间天然 no-op（光标行不会以 `[折叠]` 开头），本就不需要这道闸（原因写进 behaviors.ts 尾注防回填）。⚠️ 桌面无法复现原始丢字（InputConnection 是 Android 专属），本版仍属按不变量加固，与 v3.0.5/v3.0.7 的修复是叠加关系。单测 913/913、e2e 271/271、typecheck 干净 |
-| v3.0.7 | 2026-10-11 | 🔴🔴🔴 **豆包「智能整理/精炼润色」丢前面几段**（用户带 3 张截图实锤：优化完只剩最后一段，开头的「帮我记录3件事」与前两件事全没；小米自带笔记同操作完整）。机制（探针实测）：「智能整理」= **整段删除原文、再分批插入**整理稿，删除落地那一刻推上去的是**中间态**；下次同步拿它当远端做三方合并 ⇒ 实测为**每一块**记一条冲突，而合并结果**与本机逐字相同** ⇒ 旧实现仍走 `setDoc` → `docToLexical`（`root.clear()` + 整篇重建），**内容一字不差却把整棵 DOM 推倒重来**，正好落在输入法还在分批插入的窗口 ⇒ Android `InputConnection` 文本视图与 DOM 错位 ⇒ 下次 `commitText` 按**旧偏移**操作 ⇒ 前几段被整段替换。两处修复：①**远端是空文档而本机还有内容 ⇒ 绝不拿它动本机**，直接把本机这版推回去（老项目 `index.html:9485`「合并结果空/变空一律不落地（防误清空）」同口径；作用域很窄：只有本机确有未推送改动时才走这条，本机没改动照旧跟随远端清空）；②**合并结果与本机实质一致 ⇒ 绝不回灌**（消灭白重建），但真有冲突条目时**照旧交用户拍板**（静默站本机＝静默覆盖远端，老项目铁律禁区）。判据 `test/sync-ime-push.test.mjs`（SYNC-IME-PUSH-01~03，钉服务器收到几次/哪一版、重建了几次、冲突有没有被吞；03 是非空洞对照）；变异验证：摘掉「防误清空」⇒ 01 转红，回灌判据改回旧写法 ⇒ 02 转红。单测 908/908、e2e 271/271。⚠️ 另记录一条失败尝试：先试过「输入法忙着就不推中间态」（给 `noteEdit` 去抖加 IME 门控），单测全绿但真浏览器 e2e 崩两条（REM-09/REM-20）——页面已显示「已同步」而服务端**根本没那篇笔记**，因为服务端还没有这篇时 pull 走「200+空体」的新笔记分支、那条分支不推 ⇒ 首推只能靠去抖定时器，推迟它与别的时序撞车；推这条路上不许再加门控 |
-| v3.0.6 | 2026-10-11 | 🔴🔴 **语音输入丢字（第二层根因）**：v3.0.5 修的是"门控什么时候开"，这一版修的是**门控开着时还有两条路径在偷偷改编辑器**。实测（CDP 模拟输入法组字）证伪了"回灌覆盖"假设——组字中的文本**已经进了真源**，回灌不会丢它；真正的破坏来自**输入过程中的树手术**：Android 输入法靠 `InputConnection` 的文本视图定位，网页一增删节点，视图就与真实 DOM 错位，输入法下次 `commitText`/`deleteSurroundingText` 按**旧偏移**操作 ⇒ 整段正文被替换成它以为的一小段（用户看到的"还在说话，后面的字突然全没了，只剩第一句"）。两条绕开门控的手术路径全部纳管：①**提醒标记补铺定时器**（`insertBefore`+`remove` 的真实增删）此前 `setTimeout` 里直接就做、不看任何门控，现改走 `scheduleStrayMarkFlush()`，门控不开就顺延重试；②**链接识别**（裸网址→LinkNode 也是增删节点）原有两道守卫都认不出语音——不走 composition 通道的输入法让"组字中"恒假、语音句间停顿常 >1.5s 让"停笔"过期，现接入 IME 门控作第二道独立闸。判据：`linkify.test.mjs` 新增 L5-01~05（纯函数 `shouldDeferLinkify()`），L5-03 是靶心（停笔已过但门控不开 ⇒ 仍须推迟），L5-04 用旧判据做反向反证；变异验证删掉 IME 闸后三条同时转红。⚠️ 桌面无法装豆包，本批**未能本机复现**原始丢字，属按不变量做的加固 |
-| v3.0.5 | 2026-10-10 | 语音输入（如豆包）实时转文字时被吞字/错位（隔离发版，仅含语音相关文件）。根因：门控只在「组字中」或「键盘 1.5 秒活跃期」内拦回灌，而语音在句子间有 1~数秒自然停顿，停顿期间 `compositionend` 早已触发、1.5 秒活跃期也已过期 ⇒ 门控提前开门 ⇒ 轮询/SSE 的 `docToLexical`（`root.clear()` + 整篇重建）落在停顿处，把光标重置、把未提交组字串冲掉。修法（`ime-gate.ts`）：组字真实结束后额外再关 `COMPOSE_COOLDOWN_MS`（4s）覆盖语音句间停顿；`onInput` 读 `Event.isComposing`，为 true（豆包每转一小段都派）就续冷却 ⇒ **"还在转"整段关死门控**；另纳 Lexical `isComposing()` 作防御纵深；键盘 `input(isComposing=false)` 不延长冷却（语义不变）。判据 `sync-ime-voice.test.mjs`（VOICE-01~06） |
-| v3.0.4 | 2026-10-10 | 彩蛋动效**载体**对齐老项目：数字梗与 notesync 烟花在老项目里是 **DOM `<i>` + CSS keyframes**（`index.html:6688` 的 `div.ns-burst`、`:6757` 的 `div.ns-fw`），重写版上一版把它做成 **canvas + rAF 粒子**——能画出东西，但位移、时长、缓动、缩放四条曲线与老项目全都不同，用户报「有动效但效果不好」。现逐字改回：数字梗 = 光标处 `div.ns-burst` + 5 个 `<i>`（`--nx/--ny/--nr`、`nsBurstUp .95s ease-out`、`delay=i*0.03`、16px、1300ms 自毁）；烟花 = `div.ns-fw` + 20 个圆点（`2πi/20` 均分、半径 `44+56·rand`、终点 `sin(a)·r−16`、`nsFwOut 1.2s cubic-bezier(.12,.68,.35,1)`、3–8px、1500ms 自毁）；两者 `z-index:58`。canvas 粒子层此后**只服务节日雨**，金点与延迟分支已删。判据：新增 `egg-fxplan.test.mjs`（FXPLAN-01~08，纯函数钉参数），e2e `EGG-E14/E15` 改读真实 DOM 与 computed style 并反向断言"不该出现 `#nsFx`"；变异验证三处（位移朝下 / delay 抄随机式 / CSS 时长改 1.4s）均能转红 |
-| v3.0.3 | 2026-10-10 | 彩蛋条件触发对齐老项目：**正文敲出 `1314`/`666`/`520`/`233` 从光标处冒 emoji（🎆/🔥/💕/😂），敲出 `notesync` 放金色点阵烟花**（老项目 `index.html:5363`/`:5463` 的既有行为，重写版此前完全没有）。两个叠在一起的根因：① **扫描入口挂错了对象**——`buildEggLayer` 把扫描函数挂到外部传进来的 hooks 上，而 `scanEggTriggers` 收到的是**返回对象**，两边不是同一个对象 ⇒ 条件触发**一次都没跑过**，且 catch 全吞、**零报错**（现改为返回对象上的正式方法 `scanEggs`）；② **动效被「是否首次发现」门控**——老项目里"放动效"与"记图鉴"是两件互不相干的事（`nsBurst`/`nsFirework` 由跳变闩锁驱动、每次成梗都放，`nsEggUnlock` 只是放完之后顺手记一笔），重写版合成一句 `if (markDiscovered(...)) burst(...)`，而 `markDiscovered` 只在**首次**返回 true 并写进 localStorage ⇒ 第一次之后再也不放（现已重新拆开：动效归闩锁，图鉴只记账）。顺带修掉几处让"动效看着像没生效"的实现问题：`burst` 按 UTF-16 **码元**取 emoji，把 🔥💕🎆😂 拆成半截代理项（`fillText` 画出方框）⇒ 改按字素取；`ctx.font` 写了 `var(--mono, …)`，而 canvas 2d 上下文**不解析** `var()`、赋值被静默丢弃 ⇒ 粒子一直按默认 10px 画、`p.size` 完全失效 ⇒ 改字面量字体栈（emoji 字体兜回落）；金点补 `dot` 绘制分支（走 `arc`）并**豁免重力**（老项目是匀速飞向固定终点，吃重力会整体下坠约 300px）、且 `life === max`（用 `life/max` 算透明度，不等会半透明闪现且提前消失）。判定面从"整篇包含该数字"改回老项目的**光标前缀尾匹配**（文中打字也要命中——老项目 v8.2.1 正是为「3点666 被吞」重做的），并给程序化重建（初始装载 / 远端回灌 / 提醒到点整篇重建）打 `notesync-nofx` tag 让监听器跳过，避免"打开一篇本来就有 1314 的笔记"一进去就炸一次。词表与 emoji 映射逐字回到老项目（加回 233，去掉 bj 自创的 888/6666；不再所有梗都撒同一个 🔥）。判据：新增 `packages/client/test/egg-gag.test.mjs`（GAG-01~07，纯逻辑：尾匹配 / 闩锁上膛与解上膛 / 词表）与 e2e `EGG-E14`/`EGG-E15`（在页面里包裹 canvas 的 `fillText` 与 `arc` 记录**真实画出去的东西**，并先跑探针锚点证明插桩本身是通的） |
-| v3.0.2 | 2026-10-09 | 用户报障第二批（提醒 / 同步 / 换机备份）+ 两轮对抗式审核修复。**换机备份携带各篇自己的口令**：清单升级 v4——出码时把每篇口令（来自本机口令保险箱 `sync/pass-vault.ts`，用该篇密钥加密存放）装进材料 `p`，恢复端**零输入**逐篇派生自证；整份清单仍由备份笔记密钥加密上云，零知识不变量不变（拿到清单明文 = 拿到各篇口令，与老项目"清单装 raw key"同等级）。**恢复卡瘦身**：去掉每篇口令框与「重建备份笔记」按钮（v3.0.1 的过渡方案退役），一扫全恢复。**收藏变更自动刷新备份笔记**：`refreshBakNote` 改 coalescing 防重入（飞行中到达的变更排队、落地后再跑一轮，不丢最后一次）。**提醒六项**：① 加提醒后时间串必有下划线、年份全包含；② 事项按行截断（`itemOf` 加 `\n` 截断，不再把下一行文字吞进事项）；③ 过期提醒时间+事项整段删除线且**去掉下划线**（非过期只有下划线，`markAll` 按 done 单 cut）；④ 时间锚点改「起点最前、同起点取更长」（`周日19点` 不再被识别成裸 `19点`）；⑤ 在时间串上编辑/删除字符即自动移除该提醒（空块也重铺 + `stripRem` 摘残留 rem，修 `E_SPAN_REM_MISSING` 抛异常中断监听器）；⑥ 过期提醒不再每次刷新弹窗（删掉挂载补弹，加载走 `markExpiredFired` 不弹卡，老项目 `showRemCard` 唯一调用点是 `fireReminder`）。**同步**：idle 态改**静默轮询**——先比内容再决定是否进状态机，底栏不再在「已同步 / 保存中」间每 2 秒抖动（老项目 poll 从不产生中间态）；补老项目 `withTimeout`（轮询 12s、一次性 GET 8s）——半死 socket 下裸 fetch 永不 resolve ⇒ `pulling` 永久锁死 ⇒ 同步静默死，现在同步 / 解锁 / 出码三条 GET 路径全走超时封装；静默轮询所有失败分支（网络 / 5xx / 解析 / 解密）统一降级 offline 并报用户可见错误，不再静默谎报「已同步」。**历史行时间戳**只修截断（保持 `mm-dd hh:mm`）。**折叠块光标定位**、**/pet 两段式布局**、**抽卡每日一次**对齐老项目。对抗式审核（两轮独立子代理）修复：过期删除线正文被复制、残留 rem 抛异常、`proveBakMaterials` 回落重试未记录**实际成功**口令、第二道信封自证（钥匙必须真解得开该篇信封）、`offline --pulled--> idle` 恢复边、200+空体在 offline 态回 idle。新增判据：SYNC-QUIET-06~09、SYNC-TIMEOUT-01~05、BAK-MAT-15/16、FSM-17/18、R27~R30、REM-20 |
-| v3.0.1 | 2026-10-09 | 用户报障九条 + 复盘差异清单收口。**移动端图片显示成一条横线**：`buildImg()` 给 `<img>` 加了 `loading='lazy'` 且无内在尺寸，未进入视口时不加载 ⇒ 高度塌成 0、只剩 `border:1px` 一条线（桌面视口大常在首屏内，故只在手机明显）——删掉 `loading='lazy'`，与老项目 :2386-2397 裸 `<img src>` 一致。**刷新抽卡太频繁**：补老项目两道减频机制——① `onRefresh` 前置守卫（老项目 :5760 `busy\|\|inflightWrites>0` ⇒ 保存中既不抽卡也不 reload，bj 只判 `pushing` 这一等价态，不多判 syncing/dirty）；② 让位判据 `drawBusy()` 补上问候气泡（`#nsDayToast.show`）与节日雨（`body.ns-raining`）——节日雨此前是 canvas 粒子层无常驻节点，按"标记在场"判会让两场雨重叠时先结束那场提前摘标记、后一场还在下却弹卡，故给标记加 `rainDepth` 计数。**换机后每篇收藏都要输口令**：恢复流程加「本批共用口令」输入 + 「在新手机上重建备份笔记」入口——重建时盐取自服务端（`remote.salt`），同口令派生同钥匙 ⇒ 旧二维码照用；填了另一把口令则如实提示「旧二维码不再适用」，不谎报。**彩蛋对齐**：/pet 改回 `.ns-pet-scroll + .ns-pet-dock` 两段式列向布局；/bitcoin 补齐 `gold/coin/rock/tnt/genesis` 道具与数值；/satoshi 用回「聪」/₿（此前误用「币」）；宠物在 snake/brick/tank/dragon 四蛋客串（`petFig` 桥）。**关于页**补「彩蛋 N / M FOUND」入口行（老项目 :11115-11131，插在作者行之后、点整行开图鉴），「检查更新」补回 `.about-v` 类恢复左对齐（老项目 :838 `class="about-v upd-link"`）。**首页「别动，抓拍识别」**类名从 bj 自造的 `ns-ghost-btn` 改回老项目 `ghost-btn`（:8644）——`ns-ghost-btn` 只有 `background:transparent!important`，会把实底压成透明浅字。**扫码配对「锁定笔记」**同因改 `ghost-btn`（`.box` 内按钮一律实底，老项目 :1063 的 `!important` 覆盖），并删掉孤立的 `.ns-ghost-btn` 规则（判据 VP-14 双向钉死）。**复古皮肤**：`theme.ts` 补 `SKIN_PALETTE`（复古终端绿 / 复古打印机纸四档九色，逐字对齐老项目 `NS_SKIN_PALETTES` :937-950）+ 打印机纸单向横线纹理（非网格）+ 皮肤等宽字体栈 / letter-spacing / caret-color，切皮肤改走 `repaint()`（否则七连点只换字形不换色）。**历史行时间戳**改回老项目 `mm-dd hh:mm` + `nowrap/ellipsis` 截断（老项目 :5386-5391 / :469）。判据新增：VP-14（.box 按钮实底）、时间戳格式与截断、皮肤调色板 |
-| v3.0.0 | 2026-10-08 | 批次 B + C 收尾，与老项目体验差距审计的最后一批对齐。**免口令直链**（老版 `#k=` 的等价物）：扫码那条路走 `handleScanRaw`，而把配对链接直接贴进地址栏 / 收藏书签 / 别的 App 里点开是另一条入口——此前没有任何人读 `location.hash`，于是"链接发给自己点开"照样弹口令框；现在 `#p=` fragment 解出口令后直开，顺序与扫码分支逐条对齐（先 `history.replaceState` 清掉地址栏里的口令 → 备份笔记先进只读恢复卡绝不挂编辑器 → 口令错/数据坏给与手输同一句文案再退回口令框，不给暴力破解 oracle）。**更新流程完整文案**：老版弹窗的「稍后再说 / 重试下载 / 下载中… / 下载中 p%（已下 / 总量 MB）」全部补齐（此前 bj 是「以后再说 / 重试 / 正在下载 p%」——自造措辞）；进度期上限 99%、100% 只留给"已完成"，`total` 为 0 时不显示百分比；原生壳两句逐字回老版（「打开官方下载页」「在设置里允许「安装未知应用」后，回到这里再点一次」）。**打印补齐**：老项目那条 `@media print` 是"还原正文 + 显回 `[折叠]` 标记 + 两态去三角"三件事，bj 逐条对照——正文还原有了，`[折叠]` 文本 bj 无此对象（把手是纯 `::before` 三角，模型见 `nodes.ts` FoldNode，不是漏了），**去三角必须两态都杀**：bj 展开态三角是另一条 `.ns-fold[data-open="true"] > :first-child::before`（specificity (0,2,1)），只写单条会被它压回去，打印时"展开的折叠块"仍会画出三角（判据 PRINT-01 用真浏览器 `computedStyle` 钉死，不吃正则恒绿）。**冲突裁决按钮逐字回老版**（`index.html:724/731`）：「保留本机 / 使用云端」——此前是 bj 自造的「保留这台设备的 / 保留云端的」。**静态资源补齐**：`.well-known/assetlinks.json`（安卓 App Links 域名归属校验，`Manifest autoVerify` 的真前提）与 `bridge.html`（配对中转页）进 `STATIC_REQUIRED`；构建物化静态资源时"跳过点文件"的过滤器此前把 `.well-known` 点目录一并跳过——文件在仓库里、构建产物里没有、线上 404 而构建日志一切正常，现在点目录放行。**旧版备份码免输说明**：`nsfav1:` 清单只装篇名、没有自证材料，恢复后进这些笔记仍要输一次口令——恢复完成页如实说明并给出路（回旧设备用新版重出一张码即免输），不谎报"已免输"（撞到口令框的用户会以为数据丢了）。**点提醒通知有反应了**：提醒是从 SW 推的（`reminder/ui.ts` 走 `reg.showNotification`），用户点通知时事件落在 SW——此前没有 `notificationclick` 监听器，点通知什么都不发生（通知消失、App 不亮）；现在聚焦任意已开窗口、否则开首页（对齐老项目 `sw.js:24-30` v5.36 口径，不自造"跳到某一篇"的语义）。已知未决同 v2.0.1：杀进程后不推系统通知（Bug8）仍待真机 `?diag` 取证；Android「借壳日间 / 再按一次退出」两项按用户指示本轮不做 |
-| v2.1.0 | 2026-10-08 | 从老项目整体移植**笔记写入凭据闸**（v10.0.0 语义逐条比对，guards.js 独立成模块）：「能解密 ⇔ 能写入」——服务端只存 sha256(writeKey)，零知识不变。三态 off/new-only/full（env + DATA_DIR/wk-mode.txt 热切，off 起步零行为变化）；claim 认领端点（纯登记、幂等、错凭据硬 403、不建档、404 同形）；wkOld 自证原子换绑（改口令与写入同批，无自锁窗口）；凭据失败独立计数桶（60/10 分钟，只挡写入绝不牵连 GET）。**客户端适配红线 #4**：密钥 extractable:false 导不出，writeKey 改为口令域分离 PBKDF2（迭代与主派生同级 600k——x-note-key 头在局域网纯 HTTP 链路可被嗅探，低迭代等于送口令给离线秒爆），缓存键用 DerivedKey 对象身份（改口令/重盐自然失效）；四条写路径全部带凭据（自动保存 / 改口令带 wkOld / 历史快照 / 备份笔记含恢复侧逐篇 re-push），首次解锁自动认领、403 给出与老项目逐字一致的可见文案。**PUT /api/note/:id 别名**与 POST 同效（老 MCP 写入工具对新实例从 404 变可用），DELETE 与历史快照追加同闸（正门锁了侧门不锁等于白装）。门牌保留名（snake 等 10 个只挡新建）与扫描守卫（GET miss 80 次/10 分钟按 IP）一并移植。部署节奏：off 档上线 → 用户逐篇解锁自动认领 → 写 wk-mode.txt 热切 new-only/full，已认领笔记从此不受"知道笔记名即可覆写"的威胁 |
-| v2.0.2 | 2026-10-08 | v3 自包含收藏备份 + 三项体验收尾。**扫码换机恢复后每篇要输口令、笔记全空**：收藏备份清单升级 v3——出码时把每篇正文的密文信封直接装进清单（服务器与扫码方全程只见密文，零知识不变），恢复时信封在手的篇直接落本机缓存、服务器缺正文的自动补推、离线也有兜底，不再依赖「服务器上恰好有那批笔记」；装不进正文的篇数出码时如实警示、恢复后各篇去向如实报数（机制见 `ARCH.md` §4.7）。**过期提醒补弹**改为只弹离现在最近的一条（v2.0.1 的「最早一条+还有 N 条」次要行整个退役）。**历史版本时间戳被截断**：完整显示到秒。**同步采纳远端时未刷新离线缓存**：采纳分支补写缓存，离线重开不再静默回滚旧版（FSM-16）。新增判据 BAK-NOTE-24~34（v3 往返/单缺陷攻击矩阵/m-e 取向/字节预算）、FSM-16 |
-| v2.0.1 | 2026-10-08 | 提醒功能五项修复 + APK 覆盖安装根修。**过期的提醒没有删除线**：老项目 v6.3「时间+分隔+事项整段 s.rem-done」的渲染逻辑整个没移植（styles.css 有 CSS 零挂载，全库 grep 实锤），ReminderMarkNode 恒输出下划线——现在 done 作为派生态（at<=now 即画，用户拍板「时间过了就画」，不依赖推送成功；老项目 v5.54 同款实时判断），done=true 时输出 `<s class="rem-done">`，到点当下即变不等刷新；事项段由 markAll 按 done 扩展切分进真源。**进笔记补弹一张大卡塞全部过期提醒、还有「过期了X分钟」噪音**：改为只弹最早一条 + 「还有 N 条已过期提醒」次要行，迟到时长文案整个退役。**正文删掉时间串片段（如删掉分钟）提醒不消失**：逻辑层对账无罪，真病灶是对账后的标记回写被 IME 门控（打字活跃期）推迟且无补铺点——真源已判死、屏上下划线残留到下一次编辑；现在门控拦下时排补铺做点状摘除（只拆残留标记节点，不整篇重建不冲光标，幂等）。**提醒面板删除后弹键盘 / 删光不收面板**：聚焦补上老项目 v7.1.0 的 PC-only 双门控（matchMedia hover:hover+pointer:fine，v5.43 教训移动端聚焦=软键盘顶出面板），删除走老项目 toggleRemPanel(还有未来?) 口径——删光未来自动收面板。**APK 无法覆盖安装（1.13.1 升 2.0.0 被系统拒）**：CI versionCode 用去点拼接在位数变化时倒退（1.13.1→1131、2.0.0→**200**，Android 覆盖安装只判 versionCode；线上 APK AXML 解析实锤 versionCode=200）——改为加权单调算法 major*10000+minor*100+patch（本版 20001 > 一切历史），此后永不倒退。新增判据：U1/U2/U3（删除线整段切法）、REM-18（到点假钟全链 u→s）、REM-19（删片段判死+无残留行为闸）、REM-20（补弹单卡）、REM-21（删光收面板）。已知未决：杀进程后不推系统通知（Bug8）仍待真机 `?diag` 第 5/8 组取证 |
-| v2.0.0 | 2026-10-08 | 七条用户报障打包修。**折叠列表收起时，下方行行首按退格会把整行字并进折叠正文**（视觉上字凭空消失）：Lexical 按模型把当前段合并到前兄弟容器的**末尾**子块，收起态正文 display:none；老项目浏览器按视觉行合并接的是标题行——现在收起态拦截后退格/前删都并进**标题**，展开态保持默认（桌面 keydown + Android 软键盘 beforeinput 两条路都拦，后者才是手机真实入口）。**空笔记里先点进正文再开提醒面板，点添加后什么都没发生**：面板打开瞬间存的选区在恢复时把空段落的 element 锚点强设成 'text' 类型，insertText 静默空转，插的行没进正文、提醒紧接着被对账判死——现在点类型按节点实际形态恢复、偏移钳制。**「10月18日下午两点/10月18日14点」不弹提醒 chip**：相对时间组的日期段没有「N月N日」形态、裸时刻又被日期字后视挡死，现在补上（无年份按今年、已过即过期，与短格式契约一致；此形态老项目也没有，属用户拍板的新增扩展）。**点刷新弹出的开奖卡是一坨裸文本**：彩蛋 JS 移植了、#nsDraw 的整套 CSS 一条没跟（styles.css 零命中），补齐卡片样式与金属分档色（颜色仍只进 theme.ts）。**扫码换机免口令直出时闪现"正在写入备份…"按钮界面**：老项目 preKey 路径按钮整排不可见、进度写在出码区文字行，现在逐字对齐；出码指引里误导人的「首页『扫码换机』」改回老项目原文「扫码打开笔记」。**过期提醒每次点刷新都重复弹卡（还塞成一张大卡）**：firedIds 只在内存、刷新即丢，醒来又扫全部 due——改为老项目 v5.54 用户拍板口径「过期彻底静默，只排下一条未来提醒」，唤醒只 fire 当初为它而设的那条（±60s 容差与原生侧丢弃线同源），页面开着时到点照常响。另外：新增相对时间串加提醒的下划线回归闸（REM-16）；提醒的调度选择逻辑抽成纯函数并用六条判据钉死（FIRE 系列）。已知未决：杀进程后不推系统通知（Bug8）——原生链路静态核对完整（权限/注册/落盘/重排），需真机 `?diag` 第 5/8 组取证定位断点 |
-| v1.13.1 | 2026-10-07 | 一次做完两条真 bug + 两条体验补齐。**打完字底栏永远停在"推送中…"、换台设备取不回那批字**：同步在"远端没变、本地有改动"时只把状态推进到"推送中"却没人真的发那次请求，而 700ms 去抖定时器只认"待推送"态 ⇒ 状态永久卡住（服务端其实收到了密文，用户却以为同步坏了）。修它时牵出第二条：**扫码失败的原因会被紧接着到达的"已同步"无声覆盖**，用户只剩一个"点了没反应"的印象——底栏那行提示此前没走占有窗口。**切皮肤没有任何反馈**：连点七下换档时给一句档名气泡（1.5 秒自收，与每日一句共用同一位置、互不叠层，且不在首屏那一次弹）。**触屏菜单里点不动行**：滚动容器里手指按下再抬起时浏览器会把那次点击吞掉，现在补发一次（只在真触屏上生效、且真点击到达时绝不重复触发，桌面完全不受影响）。另外：APK 冷启动自动进上次笔记（口令 / 扫码 / 记忆解锁三条路径都写入）；真机 APK 里三项功能此前**静默失效**——原生判据读的是一个全仓从未被赋值的标志，恒判不出来，于是 APK 里也在注册 Service Worker、导出长图走不到原生复制、顶栏永远不显示笔记名，现已统一到 Capacitor 官方判据；原生闹钟桥此前挂在错误位置（真机上恒为空 ⇒ 退后台或杀进程后到点不响），改挂到 `Capacitor.Plugins`；提醒打标从"每次整篇重建"改成"只重写标记变了的块"（打字时不再销毁全文 DOM）；彩蛋补上刷新开奖卡与复古皮肤的打字机音 |
-| v1.13.0 | 2026-10-07 | v1.12.0 那批的独立复核续集，修掉两个**"不报错但结果是错的"**缺陷。**折叠块与列表里的提醒下划线永远铺不上、也永远删不掉**：局部打标算指纹时只取每块的顶层字段、不递归子块，而折叠块的顶层纯文本就等于它的标题、列表块压根没有那几个字段 ⇒ 无论子块里的提醒标记怎么变，顶层指纹恒等 ⇒ 判定"零处要改" ⇒ 一次都不写；真源里提醒是正常的、到点会响，可屏上就是没有下划线、也删不掉。现在下标仍只到顶层（索引指向根的直接子节点，展开就会错位），但内容改为递归聚合，孙层的变化能被看见；判据补了四条，全部从真源块形状进去，不手造扁平指纹。**四处推送/信封构造是裸的 fire-and-forget**：其中一处每次编辑都会发起，而它把"取文档"算在`try`之外 ⇒ 一旦这里抛异常就是未捕获的 Promise 拒绝，且用户已经看到"推送中…"却永远推不上去。现在统一走带收口的入口。判据侧同时修掉三处自身缺陷：扫码换机那条在二维码刚注入 `<script>` 的窗口里就去读显示结果（要等的是"那一行已显示"本身，不是恰好先于它的信号）、空段落那条用"恰好等于 3 块"作等待条件、另一处判据的采样窗口没有右界 |
-| v1.12.0 | 2026-10-07 | 一次做完九条用户报障。**新设备换机后不再问第二遍口令**（用户明确要求与老版本一致）：出码时给每篇笔记装一份"自证材料"（盐 + 用该篇真密钥加密的定长常量），新设备扫码后逐篇自证，通过就直接写钥匙、免输口令。**打字时换行或正在打的字被吞**（第 7 条）：此前三条把远端内容整篇写回编辑器的路径都没有 IME 门控，而回填是"清空 + 整篇重建"，组合起来就是打字打到一半被吞；同时提醒对账从"每次整篇重建"改成"只重写标记变了的那几段"（正文一个纯文本都不动 ⇒ 没变的段本来就是对的）。**PC 端新增的两行手机端看不到、还老弹同步冲突**（第 1 条）：本地基线曾从未初始化，每次开篇都判成"本地有内容、基线空、远端有内容"而掉进三方合并；现在基线有初值 + 2 秒轮询基线常驻（SSE 只做加速器，与老版本同构）+ 装饰差异不算冲突。**滚动条轨道色**（第 5 条）：轨道色此前由浏览器与系统主题决定，Windows 深色模式下日间也画成黑的；现在显式定色，日夜两态都与老版本一致。**历史版本点预览时页面闪一下**（第 6 条）：整块弹窗被重建导致入场动画重播，改成不重建。**导出图片并复制**回到老版本体验（用户拍板 A1：严格对齐老版本，删掉触屏预览层，接受移动端发不进微信的代价）。**折叠列表里按回车**（第 8、9 条）：回车不再无反应，也不再把折叠块复制成两个 |
-| v1.11.0 | 2026-10-07 | 一次做完三条用户报障。**扫码换机的二维码不再随收藏夹变大**：清单加密后写进云端一篇专用备份笔记，码里只装它的链接（恒定 86 字节），备份 1 篇和备份 100 篇扫出来的码**逐字相同**；清单绝不进可编辑区、恢复前先给一张只读恢复卡「先看看」，历史码（收藏码与单篇码）仍能扫。**手机上导出图片终于能发进微信**：此前剪贴板一成功就收场，而微信不认剪贴板里的图，用户看到的正是「提示已复制 → 去微信粘贴 → 没反应」；现在触屏上剪贴板成功后额外开一张全屏预览，那句「长按转发给朋友」才是真的做得到（桌面端行为不变）。**手机上传图片**：点上传先问「拍照还是从相册」，插进来的图在窄屏上按原比例缩放、不再撑破排版或缩成一团 |
-| v1.10.0 | 2026-10-07 | 一次做完六条用户报障。**最要紧的是扫码换机**：此前备份范围只是"当前这一篇"，而老版本备份的是**整个收藏夹**（v10.1.7 起就是这条，没有例外也没有开关），换机等于只搬走一篇；现在备份范围与老版本一致，并在恢复时把收藏名单并进本机（备份的排前面、本机原有的接在后面，覆盖与丢弃都如实报）。恢复过程一个字正文都不碰——扫一次收藏码不会把你正在写的那篇换掉。另外五条：提醒弹窗打开就自动聚焦到事项输入框；正文里识别到时间后弹出的那张卡改成"时间在首行最左且加粗、今天只显示到分不显示日期、明天后天本周显示周几、下周显示 X天后"，事项与按钮之间补上分隔线；历史版本「预览」的竖条回到半透明；修改口令弹窗的按钮间距与描边回到老版本（并给判据补了一次真浏览器实测——此前判据钉的其实是当时的 bug）；折叠块真正会"吸收"后面的内容，空行为止、下一个折叠标记为止，标`[/折叠]` 的那一行不进正文 |
-| v1.9.0 | 2026-10-07 | 修 13 条用户报障。**最要紧的一条**：另一台设备更新时，本机底栏会闪红点加「非法状态转移…」——那是内部报错被当成提示文案显示出来，老版本根本没这个概念，已补齐状态机缺失的状态转移并把内部错误与用户可见错误分开；弹窗按钮底色回到老项目的深底浅字；移动端顶栏显示笔记名、Logo 恢复固定大小；导出图片不再丢掉收起折叠块里的正文；历史版本页按钮恢复小尺寸；折叠标题不再整行显示小手；顶栏多了一只会左右爬的小螃蟹（访问 /pet 后）；网页端补上 PWA 安装能力；移动端导出会告诉你怎么发到微信；输入彩蛋词后光标移回去也会弹确认框 |
-| v1.8.0 | 2026-10-07 | 这一批全是"看起来不一样"的毛病，逐项并排量化后一次对齐：菜单行不再被压扁、行距回到 46/51（容器从 flex+gap 退回块级）；弹窗与菜单不再凭空多出滚动条；配对弹窗与修改口令弹窗的字号、颜色、按钮形态回到老项目实测值；历史版本页的返回行、空态、行内边距与图标列对齐（并去掉一枚老项目没有的右箭头）；日间太阳图标改回小日面+八根短芒；导出图左上角不再多一个箭头；菜单「修改口令」从系统原生输入框换成老项目那张两阶段浮层；访问 /pet 后顶栏下沿会常驻一只左右爬行的小螃蟹 |
-| v1.7.2 | 2026-10-06 | 扫码换机与扫码配对**不再要口令**：此前只有"本次会话手输过口令"才出得了码，而真实用户大多是「记忆解锁」（刷新/下次打开）进来的，于是每次点都被卡住。现在口令封在本笔记密钥里存在本机（锁定即随密钥一起失效），记忆解锁也拿得出；取消「扫一扫」后底栏不再残留红点+"识别中…"（收场会恢复成真实同步状态）；桌面端点手机号不再弹出空白标签页，只在触屏上拨号 |
-| v1.7.1 | 2026-10-06 | 上传图片不再报 401：图床签名算法写错了——Cloudinary 要的是 `SHA1(待签串+secret)`，我们写成了 HMAC-SHA1。v1.2.0 只改了拼串顺序就宣告修好，其实从没真验过一次成功上传；这次拿真云端做了对照（老项目票直传 200、本项目票 401，两边凭据全同），并给服务端单测补了金标向量与反向断言，两个 e2e 图床替身也从"和我们错得一样"改回忠实于云端规范 |
-| v1.7.0 | 2026-10-06 | 彩蛋按老项目逐项对齐：断网恐龙进入后有 3 秒缓冲（此前一进去就撞死）、桌宠换成老项目那只 SVG 小螃蟹（此前是脚爪字形）、坦克大战补上"怎么开火"的提示；弹窗底部按钮恢复通栏尺寸（此前只有"解锁"那一个是正常大小） |
-| v1.6.0 | 2026-10-06 | 敲出来的空行不再消失（此前只有空心五角星这类"识别出来"的东西留得住，空段落被真源层悄悄剔掉，复制与同步都只剩两行）；顺带修一个更严重的：打完字 700ms 内刷新/关页面会丢最后一批编辑，现在本地先落盘、页面离开前再兜一次 |
-| v1.5.0 | 2026-10-06 | 网址与手机号**点得动了**（此前只识别出链接、点了没反应）；扫码换机本机已解锁时直接出码、不再问口令；菜单右上角多出的 X 去掉；收藏/取消收藏不再整屏重画菜单；点折叠三角开合、点标题文字进光标改标题；收藏超过 100 篇的提示不再一闪而过 |
-| v1.4.1 | 2026-10-06 | 落地页标题与副标题不再被拉满（贴着文字宽度，与老项目一致）；导出全屏预览的图补上圆角白底与尺寸上限，不再顶到遮罩边 |
-| v1.4.0 | 2026-10-06 | 修复收起态折叠标题按回车后文字跑进折叠块内部（内容会看不见）：改成把标题切开、光标后的文字搬到折叠块外面；选区测试接口支持指定偏移 |
-| v1.3.5 | 2026-10-06 | 链接打开方式页：补上系统浏览器一行的图标、选中标记从五角星改成对勾、补选中态样式；修折叠三角 hover 时底色错位 |
-| v1.3.4 | 2026-10-06 | 补上扫码配对/换机弹窗警示文字的样式（此前用了类名但样式表里没有对应规则，那几处警示全是浏览器默认字号） |
-| v1.3.3 | 2026-10-06 | 修弹窗层：提醒/口令弹窗的关闭按钮**补上图标**（此前容器是空的，右上角什么都不显示）、弹窗遮罩去掉多余内边距、说明文字与错误行字号行高归回老项目、弹窗整体高度对齐 |
-| v1.3.2 | 2026-10-06 | 编辑器层按老项目对齐：顶栏与底栏补上底色（原先透明，滚动会透出下层）、菜单项去掉自造的白色底（老项目菜单行本身透明，底色来自弹层）、菜单标签字号改回 15px（原先 14px 导致整行矮 4px，菜单间距看着不对） |
-| v1.3.1 | 2026-10-06 | 落地页按老项目逐值对齐：输入框与「打开」按钮统一 46px 高、字色/禁用态配色改回老项目（原先禁用态是深底白字，看着像可点）、扫码行字号与配色归位 |
-| v1.3.0 | 2026-10-06 | 修复折叠标题改不了：标题文字实时同步回标题字段（此前只有反序列化时写过，改标题的编辑被丢弃）；新增选区定位测试接口；修掉一条因换行符不同而恒红的扫码安全判据 |
-| v1.2.0 | 2026-10-06 | 修四个真 bug：底栏同步后补回「已同步」（三态都有兜底文案）、收藏后五角星真的变实心（`class="gf"` 而非 SVG 的 `fill="currentColor"`）、上传图片 401（图床签名串改按字典序）、取消扫码不再残留「识别中…」；补上 Ctrl+Z 撤回（`@lexical/history` 此前压根没装）与历史版本「预览」按钮；修正 e2e 桩把历史版本响应多包一层 JSON 的契约漂移 |
-| v1.1.0 | 2026-10-05 | 修完 21 条用户报障：扫一扫浮层补挂载、记忆解锁后可出配对码、折叠行首判定放宽、正文链接与斜杠彩蛋入口接通、编辑器撑满高度菜单栏置底、状态点改绿并居中、提醒滚轮定位与空态文案按老项目逐字对齐、图片上传补齐图床配置 |
-| v1.0.0 | 2026-10-05 | 首个可用版本：编辑器、提醒、扫码配对、图片上传、导出长图、收藏夹与彩蛋层、Android 壳与云构建签名、App 在线升级全部就绪；已部署 bj.xuyinji.com.cn 并通过线上真域名验收 |
-| v0.1.0 | 2026-10-05 | 架构定稿 + 真源层 + 加密层 + 服务端，76 条测试全绿 |
+| v3.4.3 | 2026-11-12 | 首屏资源没加载时，不再露出乱七八糟的默认按钮 |
+| v3.4.2 | 2026-11-12 | 修取消提醒时报“格式不对”导致删不掉 |
+| v3.4.1 | 2026-11-11 | AI 加的提醒不再自己消失，正文也有下划线 |
+| v3.4.0 | 2026-11-11 | 官网首屏演示换成 NoteSyncX 真内核 |
+| v3.3.7 | 2026-10-15 | 面板设过提醒后，手写时间还能继续加提醒 |
+| v3.3.6 | 2026-10-14 | 加提醒后光标不再跳到文章最后 |
+| v3.3.5 | 2026-10-14 | 大写笔记名能打开，不再误报连不上服务器 |
+| v3.3.4 | 2026-10-14 | 关于页版本号不再从点点点跳成数字 |
+| v3.3.3 | 2026-10-14 | 关于页打开时不再闪烁 |
+| v3.3.2 | 2026-10-14 | 豆包润色内容不再被误当成撤稿回滚 |
+| v3.3.1 | 2026-10-14 | 尝试找回豆包润色（根因后来证伪） |
+| v3.3.0 | 2026-10-14 | 语音输入长文本改为输入完成后立刻纠回 |
+| v3.2.9 | 2026-10-14 | 尝试拦截浏览器组字，真机证明不可行 |
+| v3.2.8 | 2026-10-14 | 撤销零宽字符补丁：它不是丢字根因 |
+| v3.2.7 | 2026-10-14 | 试加零宽字符补丁治语音丢字 |
+| v3.2.6 | 2026-10-13 | 刷新抽卡改为每天只出一张 |
+| v3.2.5 | 2026-10-13 | 修导出弹窗、菜单、长按删折叠等五处 |
+| v3.2.4 | 2026-10-13 | 修导出与复制交互等六处真机反馈 |
+| v3.2.3 | 2026-10-13 | 导出图片在微信里也能收到 |
+| v3.2.2 | 2026-10-13 | App 导出图片改为真成功才提示 |
+| v3.2.1 | 2026-10-12 | 定位语音丢字与零宽字符有关（后证伪） |
+| v3.2.0 | 2026-10-12 | 长语音输入切成小段，降低丢字概率 |
+| v3.1.8 | 2026-10-12 | 语音自愈救不活时改为重连输入法 |
+| v3.1.7 | 2026-10-12 | 修语音恢复时内容被旧版本盖回 |
+| v3.1.6 | 2026-10-12 | 自愈重建不再掐断正在说的话 |
+| v3.1.5 | 2026-10-12 | 补拦语音截断、诊断导出与首页无样式 |
+| v3.1.4 | 2026-10-12 | 诊断日志能在 App 里导出 |
+| v3.1.3 | 2026-10-12 | 补拦宿主替换造成的语音截断 |
+| v3.1.2 | 2026-10-12 | 诊断弹窗不再一点就关、能滑到底 |
+| v3.1.1 | 2026-10-12 | 离线草稿恢复、MCP 接入、关于页 |
+| v3.1.0 | 2026-10-12 | 审计整改集中落地：写入凭据、离线草稿 |
+| v3.0.9 | 2026-10-11 | 加飞行记录器，先取证再修 |
+| v3.0.20 | 2026-10-11 | 语音重建后重连输入法，减少视图错位 |
+| v3.0.19 | 2026-10-11 | 空转检测不再被同步机制尾巴漏掉 |
+| v3.0.18 | 2026-10-11 | 输入法锚点死了会自动重开会话 |
+| v3.0.17 | 2026-10-11 | 组字帧恢复改为延后同步 |
+| v3.0.16 | 2026-10-11 | 塌方恢复改为延后同步，防再次吞字 |
+| v3.0.15 | 2026-10-11 | 撤稿恢复先保存内容，再慢慢重建画面 |
+| v3.0.14 | 2026-10-11 | 语音撤稿吞字守卫上线 |
+| v3.0.13 | 2026-10-11 | 只加取证，不改行为 |
+| v3.0.12 | 2026-10-11 | 豆包丢字：孤儿组字自动接上 |
+| v3.0.11 | 2026-10-11 | 补上豆包丢字看门狗漏拦的收口 |
+| v3.0.10 | 2026-10-11 | 豆包丢字真凶落定并修好 |
+| v3.0.8 | 2026-10-11 | 大段改写用结构痕迹触发保护 |
+| v3.0.7 | 2026-10-11 | 修豆包智能整理把前面几段吞掉 |
+| v3.0.6 | 2026-10-11 | 修语音输入时偷偷改编辑器的两条路径 |
+| v3.0.5 | 2026-10-10 | 语音转文字吞字首版修复 |
+| v3.0.4 | 2026-10-10 | 彩蛋动效改回和老项目一样的画法 |
+| v3.0.3 | 2026-10-10 | 正文敲数字冒彩蛋，对齐老项目 |
+| v3.0.2 | 2026-10-09 | 第二批用户反馈与审核修复 |
+| v3.0.1 | 2026-10-09 | 九条用户反馈收口 |
+| v3.0.0 | 2026-10-08 | 与老项目体验对齐的收尾批次 |
+| v2.1.0 | 2026-10-08 | 移植写入凭据闸：能解密才能写入 |
+| v2.0.2 | 2026-10-08 | 收藏备份和体验收尾 |
+| v2.0.1 | 2026-10-08 | 提醒五修与 APK 覆盖安装修复 |
+| v2.0.0 | 2026-10-08 | 七条用户反馈打包修 |
+| v1.13.1 | 2026-10-07 | 修保存中卡住和扫码失败提示丢失 |
+| v1.13.0 | 2026-10-07 | 修两个“不报错但结果错”的问题 |
+| v1.12.0 | 2026-10-07 | 九条用户反馈一次修完 |
+| v1.11.0 | 2026-10-07 | 三条用户反馈一次修完 |
+| v1.10.0 | 2026-10-07 | 六条用户反馈一次修完 |
+| v1.9.0 | 2026-10-07 | 十三条用户反馈一次修完 |
+| v1.8.0 | 2026-10-07 | 菜单、弹窗、图标等视觉细节对齐 |
+| v1.7.2 | 2026-10-06 | 扫码配对与换机不再重复要口令 |
+| v1.7.1 | 2026-10-06 | 修图片上传报 401 |
+| v1.7.0 | 2026-10-06 | 彩蛋细节对齐老项目 |
+| v1.6.0 | 2026-10-06 | 空行不再消失 |
+| v1.5.0 | 2026-10-06 | 网址和手机号能点开 |
+| v1.4.1 | 2026-10-06 | 落地页标题和导出预览不再撑满 |
+| v1.4.0 | 2026-10-06 | 修折叠标题回车后文字藏进组里 |
+| v1.3.5 | 2026-10-06 | 链接页图标与选中态对齐 |
+| v1.3.4 | 2026-10-06 | 扫码警示文字样式补齐 |
+| v1.3.3 | 2026-10-06 | 弹窗关闭图标与字号修正 |
+| v1.3.2 | 2026-10-06 | 顶栏底栏和菜单底色对齐 |
+| v1.3.1 | 2026-10-06 | 落地页输入框与按钮尺寸对齐 |
+| v1.3.0 | 2026-10-06 | 折叠标题可以正常改字 |
+| v1.2.0 | 2026-10-06 | 底栏已同步、收藏星标等四个真 bug |
+| v1.1.0 | 2026-10-05 | 二十一条用户反馈修完 |
+| v1.0.0 | 2026-10-05 | 首个可用版本：编辑器、同步、提醒、App |
+| v0.1.0 | 2026-10-05 | 架构定稿，76 条测试全绿 |
+
+> 2026-11-29 同版本热修：跨设备新增提醒后，另一台设备不再永久卡在“连接中”。线上 `buildDate=2026-11-29T09:51:19`。
