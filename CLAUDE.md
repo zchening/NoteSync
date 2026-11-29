@@ -117,6 +117,8 @@ git push origin main
 - 🔴 **调用点传锚要传会话峰值，不传模型长**：update 监听里的 `prevLen` 是 `docTextLen(before)`（**模型相对**），渐进放血形状下模型已被残串覆盖、远低于水位线会话峰值——塌方路径锚取 `max(prevLen, withdrawGuard.peak)`，`scheduleDeferredTreeSync` 里再来一道 max 闸（延迟同步已激活时只涨不跌）。
 - 🔴🔴 **原生桥异步值的行，绝不显占位符「…」，要「先隐后就地填空」＋冷启动预热**（v3.3.4 实锤，用户否决了 v3.3.3 的「…」占位）：关于页 App 版本号走 `getVersion()` 桥（真机约 1-2s）。v3.3.3 先显 `…` 再换真值——用户看到"点点点→版本号"跳变仍难看。正确做法（仿老项目 v10.2.2）：① **冷启动预热** `warmUpNativeVersion()`（`ota-native.ts`，壳内无条件预热一次，结果缓存）；② 关于页打开时**优先用缓存同步显形**；③ 缓存未回则**先 `hidden` 藏行**，桥回后**就地填空显形**（`textContent` 填真值再 `remove('hidden')`）——绝不先显占位符。取不到（桥失败）保持隐藏，不显占位符。**任何「值要等桥/接口」的 UI 元素，要么冷启动预热让它同步到手，要么先隐后填空，绝不用「…」这类占位符先显**（占位符跳变比"晚一拍出现"更扎眼）。判据 VVW-08b 先红后改（壳内 mock `window.Capacitor` + 慢 `getVersion` 1.5s：断言 App 版本行任何时刻都不出现 `…`、桥回后就地显形填真值）。
 
+- 🔴🔴 **同步回灌 `SyncDeps.setDoc` 必须先把 incoming doc 发布成 `latestDoc`（`applyRemoteDocRef`）再 `docToLexical`**：否则 update 监听导出时用的是旧 `reminders`，远端新增提醒会抛 `E_SPAN_REM_MISSING` ⇒ 首次 pull reject、状态永停 syncing、SSE 不打开（2026-11-29 diag 实锤）。`start()` 与三处 setDoc 必须有异常边界降级 offline；判据 REM-22 先红后绿。
+
 ## 深入文档
 
 | 文档 | 内容 |
@@ -125,4 +127,4 @@ git push origin main
 | `docs/replication-discipline.md` | 与老项目对齐时的判读方法与陷阱（**动手改 UI 前必读**） |
 | `docs/gotchas.md` | 量化金标速查（菜单/弹窗/折叠/顶栏/底栏/图标的实测值） |
 | `docs/replication-checklist.md` | 改完 UI 逐项过的核对清单 + 探针写法 |
-| `README.md` | 为什么重建、架构概览、开发与发版流程、版本历史 |
+| `README.md` | 普通人看得懂 / 专业 两块说明 + 简洁版更新历史 |
