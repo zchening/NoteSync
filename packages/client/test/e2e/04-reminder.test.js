@@ -955,6 +955,60 @@ test('REM-20 🔴 挂载时过期提醒**不弹卡**（用户报障第 6 条：�
   }
 });
 
+test('REM-22 🔴 他端新增提醒后，本端采纳远端必须回到「已同步」（E_SPAN_REM_MISSING 卡死）', async () => {
+  // 🔴🔴 这条判据钉的是一个**只在跨设备时出现**的悬空引用：
+  //   A 先打开（latestDoc.reminders 为空）→ B 加一条提醒并推上云 →
+  //   A 轮询采纳远端时，树里出现新提醒的 span.rem，但 update 监听器
+  //   导出时用的还是 A 的旧 latestDoc.reminders（空）
+  //   ⇒ normalize 抛 E_SPAN_REM_MISSING ⇒ pull rejected ⇒ 状态永停 syncing
+  //   ⇒ 底栏永久「连接中…」、SSE closed（用户 2026-11-29 真机 diag 实锤）。
+  //   既有 REM 系列只覆盖"同一台设备里加/删"，跨设备这条一直是空档。
+  const note = `rem22-${Date.now()}`;
+  const pageA = await openEditor(h.browser(), h.baseUrl(), note, 'pw');
+  let pageB;
+  try {
+    await withTimeout(
+      pageA.waitForFunction(
+        () => document.querySelector('#syncText')?.textContent?.trim() === '已同步',
+        { timeout: 10_000 },
+      ),
+      12_000,
+      'A 首屏必须先同步完（否则后面的"采纳远端"没有基准）',
+    );
+
+    pageB = await openEditor(h.browser(), h.baseUrl(), note, 'pw');
+    await pageB.click('#remBtn');
+    await pageB.waitForSelector('.ns-rembox', { state: 'visible', timeout: 5_000 });
+    await pageB.fill('.ns-rem-input', '开会');
+    await pageB.click('.ns-rem-add');
+    await withTimeout(
+      pageB.waitForFunction(
+        () => (window.__NOTESYNC_DOC__().reminders || []).length === 1,
+        { timeout: 5_000 },
+      ),
+      6_000,
+      'B 的提醒必须先进真源',
+    );
+    // 等 B 的推送落地（700ms 去抖 + 网络），否则 A 拉到的还是空版本。
+    await pageB.waitForTimeout(1_800);
+
+    // A 必须真的采纳远端新增的提醒，并且回到 idle（底栏「已同步」）。
+    await withTimeout(
+      pageA.waitForFunction(
+        () => (window.__NOTESYNC_DOC__().reminders || []).length === 1,
+        { timeout: 10_000 },
+      ),
+      12_000,
+      'A 必须采纳远端新增的提醒（卡在 E_SPAN_REM_MISSING 时这里会超时）',
+    );
+    const foot = (await pageA.textContent('#syncText'))?.trim();
+    assert.equal(foot, '已同步', `A 采纳远端提醒后底栏必须是「已同步」，实际=${foot}`);
+  } finally {
+    if (pageB) await pageB.close();
+    await pageA.close();
+  }
+});
+
 test('REM-21 🔴 面板删光未来提醒后自动收起（老项目 toggleRemPanel(还有未来?) 口径）', async () => {
   const page = await openEditor(h.browser(), h.baseUrl(), `rem21-${Date.now()}`, 'pw');
   try {

@@ -434,7 +434,17 @@ export class SyncClient {
     //   只在构造器播种一次的话，base 会比真源旧 ⇒ 第一个 pull 立刻判冲突。
     //   口径与老项目 index.html:3450 一致：base = 上次同步成功的那一版。
     if (this.d.initialDoc) this.base = this.d.initialDoc;
-    await this.pull('syncing');
+    // 🔴🔴 首次拉取必须有异常边界。它是 `start()` 里唯一一个 `await`，
+    //   一旦抛出（例如回灌校验失败）就会跳过下面的 openStream/startPoll，
+    //   状态停在 send('unlock') 推出来的 syncing —— 底栏永久「连接中…」、
+    //   SSE 永远 closed，而且**没有任何轮询会来救**（真机 2026-11-29 实锤）。
+    //   降级到 offline 后照常开流/开轮询；下一次拉取成功会自动回 idle。
+    try {
+      await this.pull('syncing');
+    } catch (e) {
+      this.reportInternal('首次拉取失败（已降级为离线，轮询会继续重试）', e);
+      this.failNetwork();
+    }
     // 首次解锁即向服务端登记本机凭据（老项目 claimNote，index.html:2250-2261）。
     // 纯登记不挡主链路：fire-and-forget，失败（网络/404 新笔记）不影响任何读写，
     // 下一次解锁/保存仍会再试；403 才当场说（多半口令在别处改过）。
@@ -866,7 +876,7 @@ export class SyncClient {
   /** 冲突裁决：保留远端。 */
   resolveKeepRemote(): void {
     this.send('resolve-remote');
-    this.d.setDoc(this.base);
+    if (!this.applyDocSafely(this.base)) return;
     // 🔴 必须传 fromStateEntry：fsm 里 resolve-remote 的目标态是 syncing，
     //   不传的话这次拉会被 syncing 守卫挡掉 ⇒ "保留远端"点了没反应。
     //   走 pullFromTimer 是因为这里同样是 `void`（fire-and-forget）⇒ 同样必须有边界。
@@ -923,6 +933,32 @@ export class SyncClient {
   }
 
   /* ---------------- 拉 ---------------- */
+
+  /**
+   * 🔴 回灌编辑器的安全出口。
+   *
+   * `deps.setDoc` 是生产路径里唯一会**改真源+重建树**的调用，而它可能抛
+   * （结构校验失败、Lexical 重建失败）。此前三处都裸调：
+   *   - 采纳远端（decryptAndMerge 的 local==base 分支）抛错 ⇒ pull rejected；
+   *   - `start()` 是 `await this.pull('syncing')` 且无 catch ⇒ openStream/startPoll
+   *     永远不执行 ⇒ 状态永停 syncing、底栏永久「连接中…」、SSE closed。
+   * 真机 2026-11-29 diag 就是这个形状（E_SPAN_REM_MISSING）。
+   *
+   * 这里兜住所有 setDoc 异常：上报内部错误（可观测）并降级 offline，
+   * 让轮询继续跑；绝不让一次回灌失败把整个同步生命周期钉死在 syncing。
+   *
+   * @returns true=回灌成功；false=已降级，调用方必须立即 return，不得推进 base。
+   */
+  private applyDocSafely(d: Doc): boolean {
+    try {
+      this.d.setDoc(d);
+      return true;
+    } catch (e) {
+      this.reportInternal('回灌编辑器失败（已降级为离线，轮询会继续重试）', e);
+      this.failNetwork();
+      return false;
+    }
+  }
 
   private async pull(fromStateEntry?: SyncState): Promise<void> {
     // 🔴🔴 P0-2 修复：stop() 之后仍在飞的 pull（慢网络）落回时直接放弃，
@@ -1104,7 +1140,7 @@ export class SyncClient {
         return;
       }
       this.flight('pull:adopt', 'remoteLen=' + canonicalize(remoteDoc).length);
-      this.d.setDoc(remoteDoc);
+      if (!this.applyDocSafely(remoteDoc)) return;
       this.base = remoteDoc;
       this.conflicts = [];
       // 🔴🔴 采纳远端必须同步刷新本机离线缓存（2026-10-08 对抗审计 S4）：
@@ -1213,7 +1249,7 @@ export class SyncClient {
     // 🔴 v3.0.9 取证：这是「三方合并结果回灌」—— 整篇 docToLexical 重建的最后
     //   一条同步路径。丢字现场若时间线上出现它且 resLen < localLen，真凶就是它。
     this.flight('pull:merge', 'conflicts=' + res.conflicts.length + ' resLen=' + canonicalize(res.doc).length + ' localLen=' + canonicalize(local).length);
-    this.d.setDoc(res.doc);
+    if (!this.applyDocSafely(res.doc)) return;
     this.base = remoteDoc;
     if (res.conflicts.length > 0) {
       this.send('merge-conflict');

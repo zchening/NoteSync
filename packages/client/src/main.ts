@@ -1317,6 +1317,22 @@ window.__NOTESYNC_EGG_ASK_ID__ = (): string => eggLayer?.wordAskId() ?? '';
  */
 let latestDocRef: Doc | undefined;
 
+/**
+ * 🔴🔴 远端回灌的「真源发布口」—— 把即将重建树的文档先写进 `mountEditor` 闭包里的
+ * `latestDoc`，再让 `docToLexical` 触发 update 监听。
+ *
+ * 为什么非要有它：update 监听导出树时必须喂 `latestDoc.reminders`（见那一段注释），
+ * 而同步路径的 `setDoc` 在 `startSyncFor`（模块级函数）里，**够不到** `mountEditor`
+ * 的闭包变量。此前它只调 `docToLexical(d)` 就完事，`latestDoc` 仍是旧版：
+ *   · 远端新增一条提醒（树里出现新的 `span.rem`）
+ *   · 监听导出时用的还是旧 `reminders`（不含这个 id）
+ *   · `normalize` 抛 `E_SPAN_REM_MISSING` ⇒ pull rejected ⇒ 状态永停 syncing
+ *   · 底栏永久「连接中…」、SSE 永远不打开（2026-11-29 真机 diag 实锤）
+ * 提醒面板的 `setDoc` 早在重建前就写了 `latestDoc = d`（见 2600 行那段注释），
+ * 同步路径漏了同一步。这里用与 `strayFlushRef` 同款的模块级回调补齐。
+ */
+let applyRemoteDocRef: ((d: Doc) => void) | undefined;
+
 /** 诊断读数的采集依赖。**每次取快照时重新组装**（里面的闭包读的都是当下的值）。 */
 function diagDeps(): DiagDeps {
   return {
@@ -2675,6 +2691,14 @@ function mountEditor(name: string, initialDoc?: Doc): void {
   });
 
   let latestDoc: Doc = initial;
+  // 🔴🔴 同步回灌的发布口：必须先落 latestDoc，再让 docToLexical 触发 update 监听。
+  //   顺序反了（此前就是反的）会让监听导出时用旧 reminders ⇒ 远端新增提醒时
+  //   抛 E_SPAN_REM_MISSING ⇒ 首次 pull rejected、状态永停 syncing（详见声明处注释）。
+  //   每次 mountEditor 重建都覆盖成新闭包；旧闭包随旧挂载一起废弃。
+  applyRemoteDocRef = (d: Doc): void => {
+    latestDoc = d;
+    latestDocRef = d;
+  };
   // 🔴 供 startSyncFor 的 initialDoc 用（见 mountDocSnapshot 的注释）。
   //   必须在 latestDoc 之后的**首屏内容**上取，不能等用户编辑过再取。
   mountDocSnapshot = initial;
@@ -3778,6 +3802,12 @@ async function startSyncFor(name: string): Promise<void> {
         return;
       }
       recordFlight('tree:setdoc', 'len=' + docTextLen(d));
+      // 🔴🔴 先发布真源，再重建树 —— 顺序不能反。
+      //   update 监听导出时读的是 `latestDoc.reminders`；如果这里仍是旧版，
+      //   而 d 新增了提醒，树里的新 `span.rem` 就会指向旧列表里不存在的 id
+      //   ⇒ normalize 抛 E_SPAN_REM_MISSING ⇒ pull rejected ⇒ 永停「连接中…」。
+      //   提醒面板的 setDoc 已经在 2600 行做过同一件事，这里补上同款。
+      applyRemoteDocRef?.(d);
       // 远端/合并结果写回编辑器。**必须包在 update 里**，
       // 直接改 Lexical 内部状态会在渲染之外改文档，症状是"内容变了但重绘没跟上"。
       editor?.update(() => {
