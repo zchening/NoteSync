@@ -82,7 +82,7 @@ location.replace(location.origin + location.pathname);
 
 - 忘记口令无法找回，服务器也帮不了。
 - 不支持标题、列表、表格等复杂富文本。
-- 图片本身走图床，不是端到端加密；文字是加密的。
+- 图片本身走图床，不是端到端加密；文字是加密的。图片在自家服务器上也留了一份（同源），但那份同样是明文。
 - 手机关机的提醒依赖系统闹钟，跨设备新提醒需要本机打开一次。
 - 没有笔记列表页，必须知道网址才能打开——这本身也是隐私保护。
 
@@ -138,7 +138,7 @@ npm run verify        # typecheck + test + build
 
 ### MCP 工具
 
-8 个工具：`note_locate`、`note_read`、`note_edit`、`note_remind`、`note_image`、`note_search`、`note_export`、`note_import`。全部走同一套 `/api/note/<id>`，图片走 `/api/upsign` 签发后直传。配置只认环境变量，默认缓存目录 `~/.notesync-bj-mcp`，禁止指向老项目。
+8 个工具：`note_locate`、`note_read`、`note_edit`、`note_remind`、`note_image`、`note_search`、`note_export`、`note_import`。全部走同一套 `/api/note/<id>`。图片**存两份**：主地址写自家服务器 `POST /api/img`（同源，网页显示走它），备地址走 `/api/upsign` 签发后直传图床；同源那份失败不阻塞，只留图床地址。配置只认环境变量，默认缓存目录 `~/.notesync-bj-mcp`，禁止指向老项目。
 
 ---
 

@@ -52,8 +52,8 @@ cd D:/Users/zchen/Documents/WorkBuddyProject/NoteSync
 
 - 🔴🔴 **部署网页只跑 `_bj_deploy_web.py`，绝不再跑 `_bj_deploy3.py`**：deploy3 是 S7-b **初次搭建**的第三步，其第 2/6 步是 `rmdir /s /q C:\Services\NoteSyncBj\data` —— **它会删掉生产数据**（笔记密文、街机档案、`wk-mode.txt` 写入凭据闸档位）。`wk-mode.txt` 一没，凭据闸静默从 `full` 退回 `off`（安全回归，且不报错）。`_bj_deploy_web.py` 只替换 `www/` 与服务端源码，`data/` 一字节不动（2026-10-08 v3.0.0 实跑并自证 `data/notes` 非空）。
 - 服务在 **8090**（不是老项目的 8080），数据目录 `C:\Services\NoteSyncBj\data`
-- 部署后必查：`/healthz` 的 `version` 等于刚 bump 的值；`/api/upsign` **POST** 返 200（它是 POST-only，GET 本就 404，别误判成故障）
-- 🔴 **新增服务端文件必须同步加进上传清单**（`_bj_deploy_web.py` 里 `("server.js","failmap.js","guards.js","upsign.js","net-ip.js")`），漏了就是 ESM 找不到模块、服务起不来
+- 部署后必查：`/healthz` 的 `version` 等于刚 bump 的值；`/api/upsign` **POST** 返 200（它是 POST-only，GET 本就 404，别误判成故障）；`/api/img/<32位十六进制>.jpg` GET 返 **404**（新接口探活：返回 200 说明命中了 SPA 回落、图片分支没挂上，那样所有图都会变成一条横线）
+- 🔴 **新增服务端文件必须同步加进上传清单**（`_bj_deploy_web.py` 里 `("server.js", "failmap.js", "guards.js", "upsign.js", "net-ip.js", "img.js")`），漏了就是 ESM 找不到模块、服务起不来
 - 🔴 **新增静态资源子目录**（如 `.well-known/`、`icons/`）要确认两处都放行：`_bj_deploy_web.py` 用 `os.walk` 递归上传；`build.mjs` 的"跳过点文件"过滤器要放行 `.well-known`（否则文件在仓库里、产物里没有、线上 404 而构建日志正常）
 - 凭据：SSH 走 `~/.ssh/notesync_deploy`（ed25519），脚本里不出现密码
 - 🔴🔴🔴 **CSP 唯一权威 = `packages/server/src/server.js` 的 P1-12（随 HTML 文档下发），Caddy 层严禁再设 CSP**（v3.1.5 事故）：Caddy bj 块的 CSP 是 S7-b 时代值（`style-src 'unsafe-inline'` 无 `'self'`，那会儿 CSS 还内联），v3.1.x 起 CSS 外链成 `app.css` 后**多个 CSP 头按交集生效** ⇒ 过期头把外链样式整页挡死（首页/笔记页全无样式，还顺带挡了 PBKDF2 Blob Worker），而构建与部署日志一切正常。2026-10-12 已从 Caddyfile 删除该行（脚本 `_bj_caddy_fix_csp.py`，老项目 9 域名零回归）。**将来改 CSP 只改 server.js 一处**；判据：线上响应头有且仅有一份 CSP 且含 `style-src 'self'`＋`worker-src 'self' blob:`
@@ -86,8 +86,8 @@ git push origin main
 - 版本号唯一源是 `package.json` 的 `version`，改它必须同步改 `README.md` 版本历史表**与 `releases/<tag>.md`**（三处同步点）
 
 - 🔴🔴🔴 **Lexical 组字零宽后缀补丁（v3.2.7 实验，tools/patch-lexical.mjs）**：Lexical `$setTextContent` 组字期每次 DOM 写 `nextText + COMPOSITION_SUFFIX`（Android=U+200B）⇒ DOM 恒比模型多 1 字 ⇒ 疑似浏览器组字应用随机塌方的诱因。补丁把该写入点的后缀去掉（DOM 恒等于模型）。三条纪律：① 补丁在 **esbuild 打包前**由 build.mjs 自动应用（CI 的 npm run build 同样覆盖）；② **补丁点漂移 ⇒ exit 1 构建失败**——Lexical 升级后绝不静默发未打补丁的包；③ 只改 prod 文件的写入点，不动读取点（endsWith 剥离等自然不命中）。若真机验证塌方消失 ⇒ 长期方案＝patch-package 固化＋报上游；若无效 ⇒ 撤补丁走「最小复现实验＋换引擎」路线。
-- 🔴🔴🔴 **组字接管（v3.2.9 实验）＝页侧最后一搏**：长组字帧（≥TAKEOVER_MIN_LEN=12 的 insertCompositionText）在 beforeinput **capture 相位**（早于 Lexical 的 bubble 监听）preventDefault + stopPropagation + ed.update 应用输入法完整串 ⇒ 浏览器永远不做组字应用（随机塌方的故障点被拆掉）。三条纪律：① 短组字不接管（拼音 caret 语义归浏览器）；② 探针 setTakeover 开关（e2e 隔离：WD-E2E-05/06/07/10 关掉钉各自形状，WD-E2E-13 专门钉接管）；③ applyCompositionTakeover 选区兜底（选区不在 TextNode 上时退到根下第一个 TextNode）。**真机裁决标准**：日志出现 wd:takeover 且无 gate:collapse ⇒ 接管成功，固化；口述全停（浏览器结束组字）⇒ 一键回滚（setTakeover 默认关）。若接管失败 ⇒ 页侧穷尽，走「最小复现实验（ProseMirror 骨架）→ 换引擎」。
-- 🔴🔴🔴 **组字接管 v3.3.0（v3.2.9 的真机修正）**：Chromium **无视**输入法组字的 beforeinput preventDefault（v3.2.9 真机实证：应用照做、还应用坏）⇒ beforeinput 拦截路线已废。现行方案：onFlightI（**input 事件**，浏览器应用完的同一任务）对 ≥TAKEOVER_MIN_LEN=12 的 insertCompositionText 用输入法完整串覆盖 DOM（applyCompositionTakeover）⇒ 浏览器来不及绘制，用户只见正确文本；Lexical 随后读 DOM 即正确串 ⇒ 模型恒等于输入法串 ⇒ 守卫不命中。v3.2.9 真机已实证该机制让口述连续 14 秒不断。纪律：① 合成 input 事件会被 Lexical 自处理再应用一次（真实浏览器不会）⇒ e2e 断言用包含性（WD-E2E-13）；② 探针 setTakeover/composeFrame/botchFrame 隔离；③ 真机裁决看日志 wd:takeover 与文字是否稳定增长。
+- 🔴🔴🔴 **组字接管只在原生壳启用，且只接「真的含汉字」的组字串**（v3.4.6~v3.4.7 连续两次收窄，前身是 v3.2.9/v3.3.0 的 Android 腰斩对策）：原判据 `insertCompositionText + isComposing + data.length ≥ 12` 隐含「长组字 = 语音 = 汉字」，但 **PC 拼音同样能很长**（`zhe'liang'ge` 13 字符）⇒ 拼音中间态被当正文写进 TextNode。现判据两条**同时**成立才接管：① `wdTakeoverEnabled = isNativeApp()`（PC 浏览器没有 `InputConnection` 腰斩问题，接管只有副作用）；② `CJK_RE.test(ie.data)`（`/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/`）。🔴 **不能用「非 ASCII」代替「含汉字」**：豆包 PC 用全角空格 `U+3000` 分隔拼音，全角字符也 > 0x7F。e2e 用 `setTakeover(true)` 显式打开测接管逻辑本身。机制、三条症状路径与判据索引见 `docs/image-ime-pipeline.md`。
+
 ## 五条红线（详见 ARCH.md §5）
 
 1. **正文永远不进服务器**（密文中继，改动要重新论证安全不变量）
@@ -110,6 +110,7 @@ git push origin main
 - 🔴 **桌面 e2e 的 Backspace/逐字符删除走 contenteditable 原生路径**，焦点稍偏就 DOM/树分叉（DOM 删了、editorState 没动，判死不触发）——与真机 beforeinput 不同构。删字符类判据用 `Control+a + 重打` 的树替换形状（REM-05/REM-19），细节见 `docs/replication-checklist.md` 判据纪律的 e2e 四坑。
 - 🔴🔴 **撤稿守卫两个机制按形状分工，不许互相踩踏**（v3.1.5 实锤）：composing-mismatch 只拦「**树真在掉**（currentLen<prevLen）＋组字串远长于文档」的帧（拦+冻结保模型）；「树**纹丝不动**＋串远长于树」是锚点死亡空转形状，归空转检测（4 帧 ⇒ wd:dead＋wd:reboot 救屏幕）。mismatch 若也拦空转帧，每个空转帧都会走 collapse restore ⇒ `scheduleDeferredTreeSync` 把 stall 计数清零 ⇒ reboot 永远数不到 4（WD-E2E-05/06/07 红过）。改判定顺序/条件后必须同轮跑 26+28 两个文件。
 - 🔴🔴🔴 **撤稿守卫的 ending 宽限窗口必须按"时间"收口，不能只按帧计数**（v3.3.2 实锤）：原窗口只数 evalsLeft=2 帧，无法区分「cmp:end 同帧 flush 延迟掉字（<33ms，IME 同步塌方）」与「数秒后用户点豆包的刻意整段替换（润色）」。豆包润色是 comp=0 的 insertText 整段替换（121→44），会落进 ending 窗口被误判「撤稿」回滚、润色被吃掉（v3.3.1 决策实验日志 `gate:withdraw withdraw 121->44` 钉死；v3.3.1 归因于零宽字符是误报）。修法：新增 `endingEnteredAt` + `endingWindowMs=1500`，窗口内仍照常回滚（IME 真因不误伤），超时 comp=0 掉字判刻意编辑不回滚（reason=`ending-window-expired`，飞行日志记 `wd:defer`）。判据 WD-11（超时 comp=0 替换不回滚）/WD-12（窗口内真撤稿仍回滚）先红后改；合成环境 end()+同步更新复现不出数秒延迟，故用**直接驱动状态机**的单元判据而非 e2e（WD-E2E-14 曾假绿被删）。
+- 🔴🔴 **撤稿守卫的峰值快照只接受「末尾不是拼音」的帧**（v3.4.8/v3.4.9 实锤，用户第四次报「正文变成拼音」）：组字期按「长度创新高」记 `peakDoc`，而豆包拼音串**越打越长** ⇒ 峰值帧恰好是拼音串 ⇒ 选字上屏后汉字更短、`drop` 超 `max(12,15%)` 阈值 ⇒ 判「撤稿」⇒ 回写峰值 ⇒ **拼音进正文**。修法：`compose-guard.ts` 的 `looksLikePinyinTail` 过滤峰值快照，它只抓**末尾连续的字母/分隔符串**（≥2 字母）。两个死坑：① **不能用 `slice(-48)` 这类固定长度切片**——拼音尾巴短时会把前面汉字算进来，判据静默失效；② **不能加「整篇须含汉字」前提**——用户在空段落/新笔记打拼音时整篇没汉字，直接漏判（加过，被真机打回）。判据 UNDO-P02..P06；🔴 这条**只能单测**（e2e 的合成事件不真改文档，构造不出「峰值帧=拼音串」，硬凑会假绿）。
 - 🔴🔴🔴 **`editorHost.blur()` 会拆掉 Android 输入法连接＝当场掐断用户语音**（v3.1.6 真机实锤）：reboot 自愈里曾无条件 blur/focus（v3.0.20 为对齐宿主视图加的），用户没点键盘停止键也被掐断——reboot 之后再无一条 composition 帧、说完的话一句不进。现在 reboot 只做 ce＋重建；**懒重连**：重建后组字帧真把树打回（knock-back）才补 blur/focus（WD_RECONNECT_WINDOW_MS=2000 窗口，解冻/过期双清除）。**任何"为对齐宿主而动焦点"的方案落地前必须掂量这条**——拆焦点的代价是用户的录音会话，不是界面副作用。
 - 🔴🔴 **wd:sync 到期 skip 判据看「会话峰值」不看「基线」**（v3.1.7 真机实锤）：旧判据「树长 > deferTreeLen 就 skip」在 knock-back＋懒重连形状下误判——blur 取消组字把当前串 commit 进树，残串涨过基线几个字就 skip ⇒ 峰值永远上不了屏，且冻结解除后模型被残串覆盖 push 上行＝内容真丢。现判据：`nowLen >= deferPeakLen` 才 skip；唯一例外＝窗口内用户手动打字（`wdWindowManual`，非组字 beforeinput 置位）且树长 > 基线——手敲字是最新意图（v3.0.17 规矩），绝不能按峰值重建抹掉。
 - 🔴🔴🔴 **reboot 连续救不活必须升级重连**（v3.1.8 真机实锤）：第三种形状——锚点死亡但**无掉幅**（每帧 `upd d=0` 空转、无塌方可拦、reboot 的按峰值重建是空操作）⇒ ce+重建+新 cs 空转 26s，用户的话全在输入法串里。现机制：`wdRebootFails` 计数（树长纹丝不动才累计、帧一落地就归零），连续失败 2 次起把懒重连升级为无条件 blur/focus（10s 冷却防焦点风暴）——此时会话已事实死亡，拆焦点代价早已付清，赌的是宿主重新 extract 后视图对齐。
@@ -126,5 +127,6 @@ git push origin main
 | `ARCH.md` | 架构、五层依赖、19 项冻结决定、五条红线、安全不变量、机械止损判据 |
 | `docs/replication-discipline.md` | 与老项目对齐时的判读方法与陷阱（**动手改 UI 前必读**） |
 | `docs/gotchas.md` | 量化金标速查（菜单/弹窗/折叠/顶栏/底栏/图标的实测值） |
+| `docs/image-ime-pipeline.md` | **图片双通道**（同源主 + 图床备 + 三态渲染 + `/api/img` 契约）与**输入法三条把拼音写进正文的路径**（改图片/输入前必读） |
 | `docs/replication-checklist.md` | 改完 UI 逐项过的核对清单 + 探针写法 |
 | `README.md` | 普通人看得懂 / 专业 两块说明 + 简洁版更新历史 |
