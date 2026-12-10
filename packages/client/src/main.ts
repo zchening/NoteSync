@@ -233,11 +233,11 @@ declare global {
        *  **不自己动树**：树由接管（onFlightI 应用输入法串）或浏览器负责。用于钉
        *  组字接管（WD-E2E-13）。与 growTo 的差别：growTo 自带 ed.update 模拟
        *  「浏览器的应用」（含塌方形状），不派发 input 事件（接管不 engage）。 */
-      composeFrame: (n: number) => void;
+      composeFrame: (n: number, ch?: string) => void;
       /** v3.3.0：真实浏览器组字流程的**坏应用**探针——beforeinput(d=n) +
        *  ed.update(树=botchedLen，模拟浏览器应用坏) + input(d=n)。用于钉
        *  「浏览器应用坏 ⇒ 接管在 input 同任务内用完整串覆盖」这条链。 */
-      botchFrame: (n: number, botchedLen: number) => void;
+      botchFrame: (n: number, botchedLen: number, ch?: string) => void;
       /** v3.0.14 回归钩子：模拟撤稿帧（comp=0 替换到 n 字，组字态转假）。 */
       withdrawTo: (n: number) => void;
       /** v3.0.15 回归钩子：读**编辑器树**的文本长度（区别于真源 latestDoc）。
@@ -2295,7 +2295,21 @@ function mountEditor(name: string, initialDoc?: Doc): void {
     //   ⇒ 用户绘到的永远是正确文本；Lexical 随后读 DOM 拿到的也是正确串
     //   ⇒ 模型=输入法串 ⇒ 守卫判据不命中 ⇒ 无塌方、无空转、会话不断。
     //   长组字（≥TAKEOVER_MIN_LEN）才接管；短组字（拼音 caret 语义）不接管。
-    if (wdTakeoverEnabled && ie.inputType === 'insertCompositionText' && ie.isComposing === true && ie.data != null && ie.data.length >= TAKEOVER_MIN_LEN) {
+    //   🔴🔴 v3.4.6：**纯 ASCII 的组字串绝不接管**。
+    //     原判据只有"长度 ≥12"，等于假定"长组字一定是语音"。这个假设在 PC 上
+    //     不成立：拼音串同样能很长（`zhe'liang'ge` = 13 字符），越过门槛后
+    //     `ie.data`（拼音中间态）被当正文写进 TextNode ⇒ 用户看到
+    //     「文字变成 zhe'liang'ge」（2026-12-10 diag 截图两次 wd:takeover d=13）。
+    //     形态判据比长度可靠：语音 ASR 的 data 必含汉字（非 ASCII），
+    //     拼音/英文中间态必纯 ASCII。不引入新信号、不依赖事件时序。
+    if (
+      wdTakeoverEnabled &&
+      ie.inputType === 'insertCompositionText' &&
+      ie.isComposing === true &&
+      ie.data != null &&
+      ie.data.length >= TAKEOVER_MIN_LEN &&
+      /[^\x00-\x7F]/.test(ie.data)
+    ) {
       applyCompositionTakeover(ie.data);
       recordFlight('wd:takeover', 'd=' + ie.data.length);
     }
@@ -3411,20 +3425,20 @@ function mountEditor(name: string, initialDoc?: Doc): void {
         root.append(p);
       });
     },
-    composeFrame: (n: number): void => {
+    composeFrame: (n: number, ch = 'x'): void => {
       const init = {
         inputType: 'insertCompositionText',
-        data: 'x'.repeat(n),
+        data: ch.repeat(n),
         isComposing: true,
         bubbles: true,
       } as InputEventInit;
       editorHost.dispatchEvent(new InputEvent('beforeinput', init));
       editorHost.dispatchEvent(new InputEvent('input', init));
     },
-    botchFrame: (n: number, botchedLen: number): void => {
+    botchFrame: (n: number, botchedLen: number, ch = 'x'): void => {
       const init = {
         inputType: 'insertCompositionText',
-        data: 'x'.repeat(n),
+        data: ch.repeat(n),
         isComposing: true,
         bubbles: true,
       } as InputEventInit;

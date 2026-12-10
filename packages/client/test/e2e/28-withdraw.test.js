@@ -646,7 +646,11 @@ test('WD-E2E-13 🔴🔴 组字接管：input 事件到达即用输入法完整�
     //   处理再应用一次（真实浏览器流程里不会——浏览器已在 input 前应用完、
     //   Lexical 只读 DOM 不重写 DOM）。接管的核心（input 到达即覆盖）由
     //   wd:takeover 留痕＋包含性断言钉住；真机行为裁决以下一份日志为准。
-    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.composeFrame(20));
+    // 🔴🔴 v3.4.6 造数从 'x' 改成汉字：接管的判据已从「长度」改成「形态」——
+    //   纯 ASCII 的组字串（拼音/英文中间态）**不再接管**，因为 PC 拼音同样能
+    //   超过 12 字（用户实锤 zhe'liang'ge 13 字被写进正文）。
+    //   语音 ASR 的 data 必含汉字，所以汉字造数才是这条判据的真实形状。
+    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.composeFrame(20, '字'));
     await page.waitForFunction(
       () => window.__NOTESYNC_COMPOSE_TEST__.treeTextLen() >= 20,
       null,
@@ -655,10 +659,10 @@ test('WD-E2E-13 🔴🔴 组字接管：input 事件到达即用输入法完整�
     let flight = await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.flightLines().join('\n'));
     assert.ok(flight.includes('wd:takeover d=20'),
       '🔴🔴 长组字帧（≥12 字）的 input 事件必须触发接管（wd:takeover d=20 留痕）');
-    assert.ok(JSON.stringify(await page.evaluate(() => window.__NOTESYNC_DOC__())).includes('x'.repeat(20)),
-      '接管必须把输入法完整串写进文档（含 20 连 x）');
+    assert.ok(JSON.stringify(await page.evaluate(() => window.__NOTESYNC_DOC__())).includes('字'.repeat(20)),
+      '接管必须把输入法完整串写进文档（含 20 连 字）');
     // 浏览器应用坏（100 字的组字被写成 30 字）⇒ input 同任务内接管纠回
-    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.botchFrame(100, 30));
+    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.botchFrame(100, 30, '字'));
     await page.waitForFunction(
       () => window.__NOTESYNC_COMPOSE_TEST__.treeTextLen() >= 100,
       null,
@@ -667,8 +671,8 @@ test('WD-E2E-13 🔴🔴 组字接管：input 事件到达即用输入法完整�
     flight = await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.flightLines().join('\n'));
     assert.ok(flight.includes('wd:takeover d=100'),
       '🔴 坏应用后的 input 帧必须走接管（wd:takeover d=100）');
-    assert.ok(JSON.stringify(await page.evaluate(() => window.__NOTESYNC_DOC__())).includes('x'.repeat(100)),
-      '坏应用（30 字）必须被接管纠回完整串（含 100 连 x）');
+    assert.ok(JSON.stringify(await page.evaluate(() => window.__NOTESYNC_DOC__())).includes('字'.repeat(100)),
+      '坏应用（30 字）必须被接管纠回完整串（含 100 连 字）');
   } finally {
     await page.close();
   }
