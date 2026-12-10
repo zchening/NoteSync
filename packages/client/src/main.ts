@@ -2077,7 +2077,12 @@ function mountEditor(name: string, initialDoc?: Doc): void {
    *  输入法的完整串 ⇒ 浏览器永远不应用 ⇒ 塌方无从发生。
    *  阈值 TAKEOVER_MIN_LEN：短组字（拼音输入法等，caret 语义敏感）留给浏览器，
    *  长组字（语音口述）才接管。探针 setTakeover 可开关（e2e 隔离用）。 */
-  let wdTakeoverEnabled = true;
+  // 🔴🔴 v3.4.7：**默认只在原生壳启用**。
+  //   takeover 是治 Android `InputConnection`「长组字被浏览器应用后文档腰斩」的，
+  //   PC 浏览器根本没有这个失效模式；而在 PC 上它已经两次把拼音写进正文
+  //   （`zhe'liang'ge` 13 字 / `de ming ming...` 15 字）。
+  //   e2e 用 `setTakeover(true)` 显式打开来测接管逻辑本身 —— 显式开比依赖默认更准确。
+  let wdTakeoverEnabled = isNativeApp();
   const TAKEOVER_MIN_LEN = 12;
   /** 把输入法的完整组字串直接写进选区所在的 TextNode（模型层应用）。
    *  在 ed.update 内调用；找不到 TextNode 选区就安静返回（下一帧再来）。 */
@@ -2295,20 +2300,19 @@ function mountEditor(name: string, initialDoc?: Doc): void {
     //   ⇒ 用户绘到的永远是正确文本；Lexical 随后读 DOM 拿到的也是正确串
     //   ⇒ 模型=输入法串 ⇒ 守卫判据不命中 ⇒ 无塌方、无空转、会话不断。
     //   长组字（≥TAKEOVER_MIN_LEN）才接管；短组字（拼音 caret 语义）不接管。
-    //   🔴🔴 v3.4.6：**纯 ASCII 的组字串绝不接管**。
-    //     原判据只有"长度 ≥12"，等于假定"长组字一定是语音"。这个假设在 PC 上
-    //     不成立：拼音串同样能很长（`zhe'liang'ge` = 13 字符），越过门槛后
-    //     `ie.data`（拼音中间态）被当正文写进 TextNode ⇒ 用户看到
-    //     「文字变成 zhe'liang'ge」（2026-12-10 diag 截图两次 wd:takeover d=13）。
-    //     形态判据比长度可靠：语音 ASR 的 data 必含汉字（非 ASCII），
-    //     拼音/英文中间态必纯 ASCII。不引入新信号、不依赖事件时序。
+    //   🔴🔴 v3.4.7：判据从「非 ASCII」收到「**真的含汉字**」。
+    //     v3.4.6 用的是 `/[^\x00-\x7F]/`（任何非 ASCII），被全角空格绕过：
+    //     豆包 PC 会吐 `de　ming　ming　tian…`（U+3000 全角分隔）这种拼音串，
+    //     全角空格 > 0x7F ⇒ 判成"语音" ⇒ 拼音进正文（第二次截图 wd:takeover d=15）。
+    //     CJK 统一表意文字才是"已上屏"的唯一可信形态。
+    const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
     if (
       wdTakeoverEnabled &&
       ie.inputType === 'insertCompositionText' &&
       ie.isComposing === true &&
       ie.data != null &&
       ie.data.length >= TAKEOVER_MIN_LEN &&
-      /[^\x00-\x7F]/.test(ie.data)
+      CJK_RE.test(ie.data)
     ) {
       applyCompositionTakeover(ie.data);
       recordFlight('wd:takeover', 'd=' + ie.data.length);

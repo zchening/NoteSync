@@ -90,9 +90,13 @@ test('COMPOSE-TO-01 🔴 拼音中间态（zhe\'liang\'ge，13 字符）绝不�
 test('COMPOSE-TO-02 反向闸：语音形态的长组字（含汉字）仍必须接管', async () => {
   // 🔴 这条防的是"为了修拼音把语音也一起关掉"。
   //   语音 ASR 的 data 是汉字，接管是它的原始用途（治 Android 文档腰斩）。
+  //   🔴 v3.4.7：takeover 默认只在原生壳启用（PC 没有 InputConnection 腰斩问题），
+  //   所以这里必须显式 setTakeover(true) 来模拟 Android 场景 —— 显式开比"依赖默认"
+  //   更准确：这条判据要钉的是"语音能不能被接管"，不是"默认值是多少"。
   const page = await openEditor(h.browser(), h.baseUrl(), 'cto02', 'pw');
   try {
     await page.evaluate(() => localStorage.removeItem('notesync_bj_flight'));
+    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.setTakeover(true));
     await page.click('.ns-editor');
     const spoken = '今天天气不错我们出去走走吧好不好呀';
     await composeInput(page, spoken);
@@ -106,6 +110,53 @@ test('COMPOSE-TO-02 反向闸：语音形态的长组字（含汉字）仍必须
       /wd:takeover d=\d+/.test(f),
       '含汉字的长组字必须继续接管（语音场景），flight=' + f.slice(-300),
     );
+  } finally {
+    await page.close();
+  }
+});
+
+test('COMPOSE-TO-04 🔴 PC 浏览器默认不接管（Android 的腰斩问题在 PC 不存在）', async () => {
+  // 🔴 这条是 v3.4.7 的主修：takeover 是治 Android InputConnection 的，
+  //   PC 浏览器没有那个问题，接管只会制造问题（两次实锤：zhe'liang'ge 13 字、
+  //   de ming ming... 15 字）。
+  //   注意**不加** setTakeover(true) —— 测的就是默认值。
+  const page = await openEditor(h.browser(), h.baseUrl(), 'cto04', 'pw');
+  try {
+    await page.evaluate(() => localStorage.removeItem('notesync_bj_flight'));
+    await page.click('.ns-editor');
+    await page.keyboard.type('基线');
+    const before = await docText(page);
+
+    // 即使 data 含汉字（最"像语音"的形状），PC 默认也不接管
+    await composeInput(page, '今天天气不错我们出去走走吧好不好呀');
+    await page.waitForTimeout(400);
+
+    assert.equal(await docText(page), before, 'PC 默认不该接管，真源不该被改动');
+    const f = await flight(page);
+    assert.ok(!/wd:takeover/.test(f), 'PC 默认路径不该出现 wd:takeover，flight=' + f.slice(-300));
+  } finally {
+    await page.close();
+  }
+});
+
+test('COMPOSE-TO-05 🔴 含全角空格/标点的长拼音串也不得接管（非 ASCII ≠ 汉字）', async () => {
+  // 🔴 v3.4.6 的判据是 `/[^\x00-\x7F]/`（任何非 ASCII），被全角空格 U+3000 绕过：
+  //   豆包 PC 会吐 `de\u3000ming\u3000ming...` 这种带全角分隔的拼音串，
+  //   于是 d=15 通过了检查 ⇒ 拼音进正文（用户第二次截图 wd:takeover d=15）。
+  //   判据必须收到「真的含汉字」：CJK 统一表意文字。
+  const page = await openEditor(h.browser(), h.baseUrl(), 'cto05', 'pw');
+  try {
+    await page.evaluate(() => localStorage.removeItem('notesync_bj_flight'));
+    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.setTakeover(true));
+    await page.click('.ns-editor');
+    await page.keyboard.type('基线');
+    const before = await docText(page);
+
+    const withFullWidth = 'de\u3000ming\u3000ming\u3000tian\u3000luan';
+    await composeInput(page, withFullWidth);
+    await page.waitForTimeout(400);
+
+    assert.equal(await docText(page), before, '全角空格不是汉字，不该触发接管；真源=' + (await docText(page)));
   } finally {
     await page.close();
   }
