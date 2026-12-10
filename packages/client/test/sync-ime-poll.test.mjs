@@ -134,7 +134,7 @@ test('SYNC-IME-03 🔴 组字态优先于活跃期，两者独立', () => {
   assert.equal(gate.canApply(), false, '活跃期内即使没组字也要拦');
 });
 
-test('SYNC-IME-04 attach 真的挂上四个事件，且解绑后不再拦', () => {
+test('SYNC-IME-04 attach 真的挂上六个事件，且解绑后不再拦', () => {
   const t = 1000;
   const gate = createImeGate(() => t);
   const seen = [];
@@ -145,10 +145,15 @@ test('SYNC-IME-04 attach 真的挂上四个事件，且解绑后不再拦', () =
 
   const off = gate.attach(host);
   const adds = seen.filter((x) => x[0] === 'add').map((x) => x[1]);
-  // 「应该有」：三条事件全挂上
-  // 🔴🔴 compositionstart / compositionend / blur 缺一不可 ——
-  //   漏 blur 的症状是"点走后组字卡住、整篇再也回灌不了"（老项目 index.html:1000 有）。
-  for (const k of ['compositionstart', 'compositionend', 'blur', 'input']) {
+  // 🔴🔴 六条缺一不可，逐条点名（**不要改成数个数**）：
+  //   数个数时"漏挂 A、多挂一个无关 B"照样是 6，判据就白写了。
+  //   · compositionstart / compositionend：主通道（输入法规矩时）
+  //   · blur(capture)：点走时复位组字态，漏了症状是"整篇再也回灌不了"
+  //   · input：键盘 1.5s 活跃期 + 语音 isComposing 续冷却
+  //   · beforeinput：**组字的结构痕迹**（insertCompositionText），
+  //     治"PC 豆包不派 compositionstart、打拼音停顿 >1.5s 就被整篇重建打断"
+  //   · keydown：KeyboardEvent.isComposing 兜底
+  for (const k of ['compositionstart', 'compositionend', 'blur', 'input', 'beforeinput', 'keydown']) {
     assert.ok(adds.includes(k), '必须挂 ' + k);
   }
 
@@ -160,8 +165,8 @@ test('SYNC-IME-04 attach 真的挂上四个事件，且解绑后不再拦', () =
   // 解绑后不该再拦（mountEditor 换笔记时必须调 off，否则状态跨挂载残留）
   off();
   const removes = seen.filter((x) => x[0] === 'remove').map((x) => x[1]);
-  assert.equal(removes.length, 4, '解绑必须撤掉全部四条监听');
-  assert.deepEqual(removes.sort(), adds.slice().sort(), '解绑的必须是挂上去的那四条');
+  assert.equal(removes.length, 6, '解绑必须撤掉全部六条监听（漏撤 = 换笔记后旧门控还在拦）');
+  assert.deepEqual(removes.sort(), adds.slice().sort(), '解绑的必须是挂上去的那六条');
 });
 
 test('SYNC-IME-05 门控按挂载实例独立，跨挂载不残留', () => {

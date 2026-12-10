@@ -96,6 +96,14 @@ export interface ImeGate {
   attach(host: HTMLElement): () => void;
   /** 手动置组字态（给没有 composition 事件的降级场景/判据用）。 */
   setComposing(v: boolean): void;
+  /**
+   * 记一次「组字活动」（beforeinput 的 insertCompositionText / isComposing）。
+   *
+   * 🔴 只续冷却窗，**不置 `composing`**：那个标志只能由 compositionend 复位，
+   *   输入法不派 end 就会把门永久关死 —— 症状是「同步再也不回灌」，
+   *   比丢字更难自查。续冷却窗是自愈的（组字停下 4 秒自动开门）。
+   */
+  noteComposeActivity(): void;
   /** 记一次输入（打活跃期）。 */
   noteInput(): void;
 }
@@ -156,8 +164,49 @@ export function createImeGate(
     //   症状是"同步功能坏了"，而本机一切正常 —— 极难自查。
     composing = false;
   };
-  const onInput = (e: Event): void => {
-    lastInputAt = now(); // 现有：键盘 1.5s 活跃期
+
+  /**
+   * 记一次「组字活动」——只续冷却窗，不动 composing（理由见接口注释）。
+   */
+  const noteComposeActivity = (): void => {
+    lastComposeEndAt = now();
+  };
+
+  /**
+   * 组字的**结构痕迹**（不依赖 compositionstart）。
+   *
+   * 🔴🔴 为什么必须有这条（2026-12-10 用户报障）：
+   *   PC 豆包等输入法在 contenteditable 上可能只派 `beforeinput`
+   *   （`inputType = insertCompositionText`）而**不派 compositionstart**。
+   *   此时 `composing` 恒 false、冷却也不起算 ⇒ 只剩 1.5 秒活跃期挡着。
+   *   用户打完一个拼音停顿超过 1.5 秒（想词），门就开了 ⇒ 一次整篇重建
+   *   ⇒ Chrome 强制提交 composition ⇒ 拼音串 `jin` 被固化进正文，后面全乱。
+   *
+   *   `insertCompositionText` / `deleteCompositionText` 是"正在把拼音写进/删出
+   *   DOM"，只要在组字就必然派发 —— 比 composition 事件可靠。仓里已有先例
+   *   （`egg/word-trigger.ts` 的红线 9 就是用这个 inputType 判组字的）。
+   */
+  const onBeforeInput = (e: Event): void => {
+    const ie = e as unknown as { inputType?: unknown; isComposing?: unknown };
+    const it = typeof ie.inputType === 'string' ? ie.inputType : '';
+    if (it === 'insertCompositionText' || it === 'deleteCompositionText') {
+      noteComposeActivity();
+      return;
+    }
+    // 兜底：任何标了 isComposing 的 beforeinput 都算组字活动
+    if (ie.isComposing === true) noteComposeActivity();
+  };
+
+  /**
+   * 最后一道兜底：`KeyboardEvent.isComposing` 是标准字段，
+   * 输入法只要在组字，按键就带它。
+   */
+  const onKeyDown = (e: Event): void => {
+    const ke = e as unknown as { isComposing?: unknown };
+    if (ke.isComposing === true) noteComposeActivity();
+  };
+
+  const onInput = (e: Event): void => {    lastInputAt = now(); // 现有：键盘 1.5s 活跃期
     // 🔴🔴 语音/IME 组字中的 input（isComposing=true）⇒ 延长冷却窗。
     //   豆包实时转文字时，每一小段都派 input(isComposing=true)；
     //   只要"还在转"，冷却就一直被续上 ⇒ 门控整段关死，轮询的整篇重建进不来
@@ -213,11 +262,18 @@ export function createImeGate(
       host.addEventListener('compositionend', onCompositionEnd);
       host.addEventListener('blur', onBlur, true);
       host.addEventListener('input', onInput);
+      // 🔴 这两条是「输入法不派 composition 事件」时的唯一依靠（见 onBeforeInput 注释）。
+      //   漏挂的后果：PC 上打拼音停顿 >1.5s 就会被一次整篇重建打断，
+      //   拼音落成字母 —— 而移动端判据全绿（那边 composition 事件齐全）。
+      host.addEventListener('beforeinput', onBeforeInput);
+      host.addEventListener('keydown', onKeyDown);
       return () => {
         host.removeEventListener('compositionstart', onCompositionStart);
         host.removeEventListener('compositionend', onCompositionEnd);
         host.removeEventListener('blur', onBlur, true);
         host.removeEventListener('input', onInput);
+        host.removeEventListener('beforeinput', onBeforeInput);
+        host.removeEventListener('keydown', onKeyDown);
       };
     },
     setComposing(v: boolean): void {
@@ -225,6 +281,9 @@ export function createImeGate(
       // 🔴 手动置位**不**触发冷却（`lastComposeEndAt` 不动）：
       //   这是降级场景（本来就没有 composition 事件，"刚组完字"无从判断），
       //   且现有 SYNC-IME-01 钉的就是这条无事件的降级路径，保持语义不变。
+    },
+    noteComposeActivity(): void {
+      noteComposeActivity();
     },
     noteInput(): void {
       lastInputAt = now();

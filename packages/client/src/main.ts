@@ -177,6 +177,22 @@ declare global {
     /** 读取最近一次提交的真源快照（深拷贝）。正式接口，非调试后门。 */
     __NOTESYNC_DOC__?: () => Doc;
     /**
+     * IME 门控的当前状态（**正式接口**，不是调试后门）。
+     *
+     * 🔴 存在的理由：门控是"输入期间不许动树"的唯一开关，而它的状态
+     *   在页面上完全不可见 —— 出问题时只能靠猜。这条判据让 e2e 能证明
+     *   「真浏览器派来的 insertCompositionText 真的把门关上了」，
+     *   而不是只证明"假宿主里那个函数被调到了"。
+     */
+    __NOTESYNC_IME__?: () => null | {
+      composing: boolean;
+      typingActive: boolean;
+      composeCooling: boolean;
+      bulkActive: boolean;
+      canApply: boolean;
+      canEditTree: boolean;
+    };
+    /**
      * v3.4.0 官网首屏「活体演示」桥（**只在 /demo 这一篇**挂，普通笔记恒 undefined）。
      *
      * 官网 ns.xuyinji.com.cn 的首屏是同源 iframe 里的真 App，父页每 400ms 驱动它：
@@ -3254,6 +3270,18 @@ function mountEditor(name: string, initialDoc?: Doc): void {
   // 以及 e2e 的「输入是否真进了真源」判据都走它，是正式接口的一部分。
   window.__NOTESYNC_DOC__ = (): Doc => structuredClone(latestDoc);
   window.__NOTESYNC_EDITOR__ = ed;
+  window.__NOTESYNC_IME__ = () => {
+    const g = imeGateRef;
+    if (!g) return null;
+    return {
+      composing: g.composing,
+      typingActive: g.typingActive,
+      composeCooling: g.composeCooling,
+      bulkActive: g.bulkActive,
+      canApply: g.canApply(),
+      canEditTree: g.canEditTree(),
+    };
+  };
 
   /* ---------------- 官网首屏「活体演示」桥（仅 /demo） ----------------
    * 🔴 只在这一篇挂：这是演示入口，不是通用后门。普通笔记恒 undefined，
