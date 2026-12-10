@@ -16,6 +16,7 @@ import { canonicalize, blockText, emptyDoc } from '@bj/shared-schema';
 import type { Block, Doc, Span } from '@bj/shared-schema';
 import type { Vault } from './vault.ts';
 import { assertId } from './config.ts';
+import { absImgUrl } from './render-html.ts';
 
 export interface ToolCtx {
   vault: Vault;
@@ -24,6 +25,12 @@ export interface ToolCtx {
   listNames: () => string[];
   /** 搜索用：按名字取纯文本 */
   plainTextOf: (id: string) => Promise<{ text: string } | null>;
+  /**
+   * 服务端根地址。给了就把同源相对图片地址补成绝对 URL。
+   * 🔴 必须给：图片的 src 现在是 `/api/img/<sha>.jpg`（相对路径），
+   *   原样输出到 markdown 后，用户贴到文档/聊天里全部裂图。
+   */
+  baseUrl?: string;
 }
 
 /* ---------------- note_locate ---------------- */
@@ -62,7 +69,12 @@ export interface ReadArgs {
   format?: 'text' | 'json' | 'markdown';
 }
 
-export function plainOf(doc: Doc): string {
+/**
+ * @param base 服务端根地址。给了就把同源相对图片地址补成绝对 URL ——
+ *   markdown 会被复制到别处（文档、聊天、编辑器）看，相对路径在那些地方
+ *   一律解析失败。不给则原样输出（老调用方行为不变）。
+ */
+export function plainOf(doc: Doc, base = ''): string {
   const out: string[] = [];
   const walk = (list: readonly Block[] | undefined, depth: number): void => {
     if (!list) return;
@@ -72,7 +84,7 @@ export function plainOf(doc: Doc): string {
           out.push('---');
           break;
         case 'img':
-          out.push(b.src ? `![${b.imgAlt ?? ''}](${b.src})` : '');
+          out.push(b.src ? `![${b.imgAlt ?? ''}](${absImgUrl(b.src, base)})` : '');
           break;
         case 'code':
           out.push('    ' + String(b.text ?? '').replace(/\n/g, '\n    '));
@@ -116,7 +128,9 @@ export async function toolRead(ctx: ToolCtx, args: ReadArgs): Promise<unknown> {
   if (format === 'json') {
     return { name, format, doc: note.doc, canonical: canonicalize(note.doc) };
   }
-  const text = plainOf(note.doc);
+  // 🔴 传 baseUrl：markdown 态的图片地址必须绝对化（同源相对路径贴到别处会裂图）。
+  //   json 态刻意**不动**（那是真源原文，改了就破坏 canonical 一致性）。
+  const text = plainOf(note.doc, ctx.baseUrl ?? '');
   if (format === 'markdown') {
     return { name, format, markdown: text, reminders: (note.doc.reminders ?? []).map(remLine) };
   }

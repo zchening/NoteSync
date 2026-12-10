@@ -25,6 +25,7 @@ import * as failmap from './failmap.js';
 import { upsignSign } from './upsign.js';
 import * as guards from './guards.js';
 import { clientIpFrom } from './net-ip.js';
+import { saveImg, sweepTmp, sniffExt, extFromMime, mimeFromName, IMG_MAX_BYTES, IMG_CACHE, IMG_NAME_RE } from './img.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -48,11 +49,23 @@ const MAX_BODY = 8 * 1024 * 1024;
 const NOTES_DIR = path.join(DATA_DIR, 'notes');
 const META_DIR = path.join(DATA_DIR, 'meta');
 const ARCADE_DIR = path.join(DATA_DIR, 'arcade');
+/**
+ * 图片落盘目录（同源图片通道）。
+ * 🔴 必须放在 DATA_DIR 下：部署脚本只替换 www/ 与服务端源码，data/ 一字节不动
+ *   （见 _bj_deploy_web.py 顶部血泪注释）—— 放别处会被下次部署带走。
+ */
+const IMG_DIR = path.join(DATA_DIR, 'img');
 const FAILMAP_FILE = path.join(DATA_DIR, 'failmap.json');
 
-for (const d of [DATA_DIR, NOTES_DIR, META_DIR, ARCADE_DIR]) {
+for (const d of [DATA_DIR, NOTES_DIR, META_DIR, ARCADE_DIR, IMG_DIR]) {
   if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
 }
+// 清掉上次进程被杀/磁盘满留下的 .tmp-* 残档（每张最大 1.5MB，不清会一直累积）
+sweepTmp(IMG_DIR)
+  .then((n) => {
+    if (n > 0) console.log(`[img] 启动清扫 ${n} 个残留临时文件`);
+  })
+  .catch(() => {});
 
 guards.init(DATA_DIR); // wk-mode.txt 档位文件定位（热切用，见 guards.js）
 
@@ -364,6 +377,40 @@ function upsignQuota(ip) {
   r.d += 1;
   // 上界与老项目一致：分钟 12 次、日 200 次
   if (r.m > 12 || r.d > 200) {
+    return { ok: false, retryAfter: Math.max(0, Math.ceil((60000 - (now - r.ms)) / 1000)) };
+  }
+  return { ok: true };
+}
+
+/**
+ * 图片写入配额闸门（按 IP）。
+ *
+ * 🔴 与 upsign 同款内存 Map，但上界更宽：一次导入带多张图很正常
+ *   （upsign 是"一次上传一张、每张都要取票"，图片写盘是"一次一张"，
+ *    但用户连选十几张会连续命中）。分钟 20 / 日 300。
+ *
+ * 🔴 为什么图片必须也有闸：它是唯一会**占磁盘**的公开写接口。
+ *   没有闸，任何人都能把 40GB 系统盘写满 —— 那是不可逆的服务级故障。
+ */
+const imgQuotaMap = new Map();
+function imgQuota(ip) {
+  const now = Date.now();
+  let r = imgQuotaMap.get(ip);
+  if (!r) {
+    r = { m: 0, ms: now, d: 0, ds: now };
+    imgQuotaMap.set(ip, r);
+  }
+  if (now - r.ms >= 60000) {
+    r.m = 0;
+    r.ms = now;
+  }
+  if (now - r.ds >= 86400000) {
+    r.d = 0;
+    r.ds = now;
+  }
+  r.m += 1;
+  r.d += 1;
+  if (r.m > 20 || r.d > 300) {
     return { ok: false, retryAfter: Math.max(0, Math.ceil((60000 - (now - r.ms)) / 1000)) };
   }
   return { ok: true };
@@ -821,6 +868,100 @@ async function route(req, res) {
       uploadPreset: UPSIGN_PRESET,
       folder: UPSIGN_FOLDER,
     });
+  }
+
+  /* ---------- 图片存取（同源） ----------
+   *
+   * 🔴 存在的理由只有一条：**图片显示不能再跨第三方 CDN**。
+   *   图床投递域解析到 Cloudflare 段，国内手机直连拿不到字节，
+   *   而 `<img>` 只有一条地址 ⇒ 零高度 + 1px 边框 = 一条横线。
+   *   同源之后这条链路上只剩我们自己的服务器。
+   *
+   * 三条边界（都有判据 IMGS-*）：
+   *  - 只接 image/*（否则本接口是任意文件暂存盘）
+   *  - 单图 ≤ 1.5MB（否则 40G 系统盘会被写满）
+   *  - 文件名只认 32 位十六进制（路径穿越没有着力点）
+   */
+  if (method === 'POST' && p === '/api/img') {
+    const ip = clientIp(req);
+    const q = imgQuota(ip);
+    if (!q.ok) return sendJson(res, 429, { error: 'too many', retryAfter: q.retryAfter });
+    const ext = extFromMime(req.headers['content-type']);
+    if (!ext) {
+      req.resume(); // 不认的请求也要把体抽干，别留悬挂连接
+      return sendJson(res, 415, { error: 'not an image' });
+    }
+    // 🔴 先看声明长度再读体：readBody 超限时会 `req.destroy()`，
+    //   那时 413 还没写出去，客户端拿到的是 RST —— 表现为"上传失败、原因未知"，
+    //   而且很容易被重试放大。有 Content-Length 的请求在这里就能干净地拒掉。
+    const declared = Number(req.headers['content-length'] || 0);
+    if (declared > IMG_MAX_BYTES) {
+      req.resume();
+      return sendJson(res, 413, { error: 'too large' });
+    }
+    let buf;
+    try {
+      buf = await readBody(req);
+    } catch (e) {
+      if (e && e.code === 'BODY_TOO_LARGE') return sendJson(res, 413, { error: 'too large' });
+      return sendJson(res, 400, { error: 'bad body' });
+    }
+    if (buf.length === 0) return sendJson(res, 400, { error: 'empty' });
+    if (buf.length > IMG_MAX_BYTES) return sendJson(res, 413, { error: 'too large' });
+    try {
+      // 🔴 扩展名以**内容**为准：CT 与字节不符（客户端把 PNG 标成 jpeg 很常见）
+      //   加上 immutable 长缓存 = 一年内都拿这张打不开的图。判不出才退回 CT。
+      const realExt = sniffExt(buf) || ext;
+      const { name, reused } = await saveImg(IMG_DIR, buf, realExt);
+      // 日志只记文件名、字节数与是否复用（文件名是内容哈希，不含任何笔记信息）
+      console.log(`[img] ${name} ${buf.length}B reused=${reused}`);
+      return sendJson(res, 200, { url: '/api/img/' + name, reused });
+    } catch (e) {
+      console.error('[img] save failed:', e instanceof Error ? e.message : e);
+      return sendJson(res, 500, { error: 'save failed' });
+    }
+  }
+
+  if (p.startsWith('/api/img/') && (method === 'GET' || method === 'HEAD')) {
+    const name = p.slice('/api/img/'.length);
+    // 白名单即防穿越：只认 32 位小写十六进制 + 三个允许的扩展名
+    if (!IMG_NAME_RE.test(name)) return sendJson(res, 400, { error: 'bad name' });
+    const f = path.join(IMG_DIR, name);
+    let st;
+    try {
+      st = await fsp.stat(f);
+    } catch {
+      return sendJson(res, 404, { error: 'not found' });
+    }
+    if (!st.isFile()) return sendJson(res, 404, { error: 'not found' });
+    // 文件名 = 内容哈希 ⇒ 同一地址的字节永不变化，ETag 直接用文件名
+    const etag = '"' + name + '"';
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': IMG_CACHE });
+      return res.end();
+    }
+    res.writeHead(200, {
+      'Content-Type': mimeFromName(name),
+      'Content-Length': String(st.size),
+      'Cache-Control': IMG_CACHE,
+      ETag: etag,
+      'Last-Modified': st.mtime.toUTCString(),
+      'X-Content-Type-Options': 'nosniff',
+    });
+    if (method === 'HEAD') return res.end();
+    // 🔴 必须给读流挂 error 监听。stat 通过之后文件仍可能在 open/读的阶段
+    //   消失或读错（EIO / EACCES / 被外部删除），而 ReadStream 的 error
+    //   一旦没有监听就是 uncaughtException —— 本项目没有全局兜底，
+    //   一次磁盘读错会把整个 Node 进程带走，全站 502。
+    const stream = fs.createReadStream(f);
+    stream.on('error', () => {
+      try {
+        res.destroy();
+      } catch {
+        /* 连接可能已经断了 */
+      }
+    });
+    return stream.pipe(res);
   }
 
   /* ---------- 小游戏记录（彩蛋层用） ----------

@@ -617,6 +617,13 @@ function mergeBlock(
     }
     const alt = l.imgAlt !== b.imgAlt ? l.imgAlt : r.imgAlt;
     if (alt !== undefined) out.imgAlt = alt;
+    // 🔴 imgBak 必须在这里显式合并：本函数用 `const out: Block = { t: l.t }` 重建，
+    //   不写就等于**把备地址丢掉**。丢了的后果不是报错，而是同步一次之后
+    //   这张图悄悄退回单地址——服务器再挂就又是一条横线，且没有任何提示。
+    //   与 imgAlt 同策（哪侧改了取哪侧）；两侧都改且不同也不报冲突 ——
+    //   备份地址不是语义内容，为它弹冲突只会打扰用户。
+    const bak = l.imgBak !== b.imgBak ? l.imgBak : r.imgBak;
+    if (bak !== undefined) out.imgBak = bak;
     return out;
   }
 

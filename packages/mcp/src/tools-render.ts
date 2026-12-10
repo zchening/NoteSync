@@ -63,6 +63,8 @@ export interface ExportImageCtx {
   vault: Vault;
   defaultNote: string;
   outDir: string;
+  /** 服务端根地址：把同源相对图片地址补成绝对 URL（导出的 HTML 会存到别处打开）。 */
+  baseUrl?: string;
   /**
    * 取 chromium 的方式。默认走 `import('playwright')`。
    * 留这个口子只有一个用途：让"没有浏览器"这条降级阶梯**真的被测到**。
@@ -170,7 +172,12 @@ export async function toolExportImage(
   }
 
   const out = resolveOut(ctx.outDir, name, args.out);
-  const html = docToHtml(note.doc as Doc, { name });
+  // 🔴 带 baseUrl：HTML 会被写到磁盘再从 file:// 加载出图，
+  //   同源相对路径在 file:// 下解析成本地根 ⇒ 全图裂。
+  const html = docToHtml(
+    note.doc as Doc,
+    ctx.baseUrl ? { name, base: ctx.baseUrl } : { name },
+  );
 
   const load = ctx.loadChromium ?? defaultLoadChromium;
   let launcher: BrowserLauncher;

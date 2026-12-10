@@ -87,7 +87,8 @@ function canonBlock(b: Block): Json {
       case 'text':
       case 'lang':
       case 'src':
-      case 'imgAlt': {
+      case 'imgAlt':
+      case 'imgBak': {
         const v = str(b[k] as string | undefined);
         if (v !== undefined) o[k] = v;
         break;
@@ -359,7 +360,8 @@ function normalizeBlock(b: Block): Block {
       case 'text':
       case 'lang':
       case 'src':
-      case 'imgAlt': {
+      case 'imgAlt':
+      case 'imgBak': {
         if (typeof v === 'string' && v !== '') (out as unknown as Record<string, unknown>)[k] = v;
         break;
       }

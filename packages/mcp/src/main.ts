@@ -39,6 +39,9 @@ const docCtx: ToolCtx = {
   vault,
   defaultNote: cfg.defaultNote,
   listNames: () => registry.list(),
+  // 同源图片地址（`/api/img/...`）在 markdown 输出里必须补成绝对 URL，
+  // 否则用户把 markdown 贴到别处时图片全裂
+  baseUrl: cfg.base,
   plainTextOf: async (id) => {
     const n = await vault.load(id);
     return n === null ? null : { text: plainOf(n.doc) };
@@ -265,7 +268,10 @@ const impls: Record<string, (args: Record<string, unknown>) => Promise<unknown>>
   note_export_image: async (a) => {
     const name = String(a.name || cfg.defaultNote || '');
     registry.add(name);
-    return toolExportImage({ vault, defaultNote: cfg.defaultNote, outDir: cfg.outDir }, a as never);
+    return toolExportImage(
+      { vault, defaultNote: cfg.defaultNote, outDir: cfg.outDir, baseUrl: cfg.base },
+      a as never,
+    );
   },
 };
 

@@ -91,6 +91,25 @@ export function handleApi(req, res, store) {
       send(204, '');
       return;
     }
+    // 同源图片通道（2026-12）：上传改成双写后，**主通道**就是这里。
+    // 🔴 桩必须支持，否则每个 e2e 的图片上传都会拿到 404，卡在等提示条的超时里
+    //   （实测：06-image 从 27s 变成 2m40s 还没跑完，看起来像应用挂了）。
+    //   只做最小语义：POST 回一个固定同源地址、GET 回一张真 PNG。
+    //   e2e 要验的是"src 形态 / 能不能渲染 / 失败怎么切"，不关心字节内容。
+    if (p === '/api/img' || p.startsWith('/api/img/')) {
+      if (req.method === 'POST') {
+        req.resume(); // 抽干请求体，别留悬挂
+        send(200, JSON.stringify({ url: '/api/img/' + 'd'.repeat(32) + '.jpg', reused: false }));
+        return;
+      }
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      res.writeHead(200, { 'content-type': 'image/png', 'content-length': String(png.length) });
+      res.end(png);
+      return;
+    }
     if (p.startsWith('/api/note/')) {
       const rest = p.slice('/api/note/'.length);
       // 🔴🔴 历史版本子路径 `/api/note/<id>/history[/<ts>]` **必须先于笔记本体判定**。

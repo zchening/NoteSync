@@ -48,6 +48,17 @@ export interface Block {
   /** img 块图片地址（图床外链，非 data URI） */
   src?: string;
   imgAlt?: string;
+  /**
+   * img 块的**第二地址**（备通道）。
+   *
+   * 🔴 为什么图片需要两个地址：`<img>` 只有一个 src，地址一旦不可达
+   *   （CSP/证书/CDN/欠费/国内网络），渲染结果就是零高度 + 1px 边框 —— 一条横线。
+   *   主地址走自家服务器（同源，可控），备地址留图床的 secure_url。
+   *   渲染侧主失败即切备，两边都失败才显示可见占位。
+   *
+   *   缺省（老数据）就是"没有备地址"，不是错误：历史图片本来就只有图床一个地址。
+   */
+  imgBak?: string;
   /** fold 块标题 */
   title?: Span[];
   /** fold 块子块（显式父子，不靠缩进猜） */
@@ -90,6 +101,7 @@ export const BLOCK_KEY_ORDER: ReadonlyArray<keyof Block> = [
   'lang',
   'src',
   'imgAlt',
+  'imgBak',
   'title',
   'children',
 ] as const;

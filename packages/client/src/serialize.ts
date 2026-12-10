@@ -172,7 +172,7 @@ function blockToNode(b: Block, remDone: ReadonlyMap<string, boolean>): LexicalNo
     case 'hr':
       return $createHorizontalRuleNode();
     case 'img':
-      return $createImageBlockNode(b.src ?? '', b.imgAlt ?? '');
+      return $createImageBlockNode(b.src ?? '', b.imgAlt ?? '', b.imgBak ?? '');
     case 'fold': {
       const n = $createFoldNode();
       n.setTitle(b.title ?? []);
@@ -361,6 +361,11 @@ function nodeToBlock(n: LexicalNode): Block | null {
     const b: Block = { t: 'img' };
     if (n.src !== '') b.src = n.src;
     if (n.alt !== '') b.imgAlt = n.alt;
+    // 🔴 不写这一行，imgBak 就在"Lexical → 真源"这一步被吞掉：
+    //   界面上图片好好的（因为 img 元素还挂着备地址），但保存/同步出去的是
+    //   一份**没有备地址**的文档 —— 下次打开就退回单地址。
+    //   这类"只在往返后才暴露"的丢失，是本文件唯一判据（往返字节相等）要抓的。
+    if (n.backup !== '') b.imgBak = n.backup;
     return b;
   }
   if (n.getType() === 'horizontalrule') return { t: 'hr' };

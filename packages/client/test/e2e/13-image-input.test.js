@@ -204,7 +204,7 @@ async function waitUploadSettled(page) {
   });
 }
 
-test('IMGIN-01 🔴 粘贴一张图 → 真源有 img 块 + DOM 有 img 元素 + src 是签名 URL', async () => {
+test('IMGIN-01 🔴 粘贴一张图 → 真源有 img 块 + DOM 有 img 元素 + src 是同源地址', async () => {
   const page = await openEditor(h.browser(), h.baseUrl(), 'gin01', 'pw');
   try {
     const errors = await installFakeCloud(page);
@@ -215,12 +215,18 @@ test('IMGIN-01 🔴 粘贴一张图 → 真源有 img 块 + DOM 有 img 元素 +
     assert.deepEqual(errors, [], `假图床判定上传有问题：\n${errors.join('\n')}`);
     assert.equal(note.kind, 'ok', '粘贴图片应上传成功，实际提示=' + JSON.stringify(note));
 
-    // 真源侧：必须有 img 块，且 src 是云端返回的 secure_url
+    // 真源侧：必须有 img 块，且 src 是**同源相对地址**（2026-12 契约变更：
+    // 图床地址退到 imgBak，显示只走同源）。图床那份仍会被直传，由 IMG-01 那条判。
     const imgs = await imgBlocks(page);
     assert.equal(imgs.length, 1, '真源应恰好一个 img 块，实际=' + JSON.stringify(await imgBlocks(page)));
+    assert.match(
+      String(imgs[0].src || ''),
+      /^\/api\/img\/[a-f0-9]{32}\.jpg$/,
+      'img 块 src 应为同源相对地址，实际=' + JSON.stringify(imgs[0]),
+    );
     assert.ok(
-      String(imgs[0].src || '').includes('bj_paste.jpg'),
-      'img 块 src 应为云端返回地址，实际=' + JSON.stringify(imgs[0]),
+      String(imgs[0].imgBak || '').includes('bj_paste.jpg'),
+      '图床地址应进 imgBak（跨通道冗余），实际=' + JSON.stringify(imgs[0].imgBak),
     );
 
     // DOM 侧：真的渲染成 <img>（不只是模型里有个 img 块）
@@ -229,7 +235,7 @@ test('IMGIN-01 🔴 粘贴一张图 → 真源有 img 块 + DOM 有 img 元素 +
       return { inDom: img instanceof HTMLImageElement, src: img?.getAttribute('src') || null };
     });
     assert.equal(dom.inDom, true, 'DOM 里应出现真实 img 元素');
-    assert.ok(dom.src && dom.src.includes('bj_paste.jpg'), 'DOM src 应为签名 URL，实际=' + dom.src);
+    assert.ok(dom.src && dom.src.startsWith('/api/img/'), 'DOM src 应为同源地址，实际=' + dom.src);
   } finally {
     await page.close();
   }

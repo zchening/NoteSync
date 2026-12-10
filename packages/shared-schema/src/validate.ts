@@ -98,13 +98,13 @@ function validateBlock(
   if (typeof t !== 'string' || !BLOCK_TYPES.has(t)) {
     throw new ValidateError('E_BLOCK_TYPE_UNKNOWN', path + '.t');
   }
-  const known = new Set(['t', 'spans', 'text', 'lang', 'src', 'imgAlt', 'title', 'children']);
+  const known = new Set(['t', 'spans', 'text', 'lang', 'src', 'imgAlt', 'imgBak', 'title', 'children']);
   for (const k of Object.keys(b)) {
     if (!known.has(k)) throw new ValidateError('E_BLOCK_SHAPE', `${path}.${k}(未知键)`);
   }
   if (b['spans'] !== undefined) validateSpans(b['spans'], `${path}.spans`, remIds);
   if (b['title'] !== undefined) validateSpans(b['title'], `${path}.title`, remIds);
-  for (const k of ['text', 'lang', 'src', 'imgAlt'] as const) {
+  for (const k of ['text', 'lang', 'src', 'imgAlt', 'imgBak'] as const) {
     if (k in b && b[k] !== undefined && typeof b[k] !== 'string') {
       throw new ValidateError('E_BLOCK_SHAPE', `${path}.${k}`);
     }

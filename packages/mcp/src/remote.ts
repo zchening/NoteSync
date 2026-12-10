@@ -139,6 +139,33 @@ export class Remote {
   }
 
   /**
+   * 把图片字节写到自家服务器，拿回**同源相对地址**（`/api/img/<sha>.jpg`）。
+   *
+   * 🔴 为什么 MCP 也要写一份：图床投递域（res.cloudinary.com）在国内手机上
+   *   拿不到字节，而笔记里显示图片只走这一个地址。MCP 只传图床的话，
+   *   「网页端传的图能看、MCP 传的图是一条横线」—— 同一个笔记里两种表现，
+   *   排查成本极高。双写之后两个入口的产物一致。
+   */
+  async putImage(buf: Buffer, mime: string, timeoutMs = 30000): Promise<string> {
+    const url = `${this.base}/api/img`;
+    let res: Response;
+    try {
+      res = await this.f(url, {
+        method: 'POST',
+        headers: { 'content-type': mime },
+        body: buf,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (e) {
+      throw new Error(`图片保存失败（${timeoutMs}ms）：${msgOf(e)}`);
+    }
+    if (!res.ok) throw new Error(`POST /api/img failed: HTTP ${res.status}`);
+    const j = (await res.json().catch(() => ({}))) as { url?: string };
+    if (!j.url) throw new Error('图片保存响应不完整（缺 url）');
+    return String(j.url);
+  }
+
+  /**
    * 取图床一次性签名。
    * 🔴 与老项目一致的纪律：**签发失败绝不降级**。
    *   降级成"免签直投"看着是让功能继续可用，实际是把整个图床暴露成公开可写 ——

@@ -26,6 +26,25 @@ export interface RenderOpts {
   name?: string;
   /** 出图日期文案，默认取本机今天。测试可传死值避免时钟依赖 */
   date?: string;
+  /**
+   * 服务端根地址，用于把同源相对图片地址补成绝对 URL。
+   *
+   * 🔴 为什么必须补：2026-12 起新图片的 src 是 `/api/img/<sha>.jpg`
+   *   （同源相对路径，为了换域名不用改全部笔记）。但导出的 HTML 会被
+   *   保存到别处打开，相对路径在 `file://` 下会解析成本地根 → 全图裂。
+   *   不传 base 就保持原样（老调用方行为不变）。
+   */
+  base?: string;
+}
+
+/**
+ * 同源相对图片地址 → 绝对 URL。非相对地址原样返回。
+ * 🔴 `//host/x` 是协议相对外链，不算同源，必须原样放过。
+ */
+export function absImgUrl(src: string, base?: string): string {
+  const s = String(src ?? '');
+  if (s === '' || !s.startsWith('/') || s.startsWith('//')) return s;
+  return base ? base.replace(/\/+$/, '') + s : s;
 }
 
 /* 日期格式化不用月份名数组：那个做法对"日"是错的（见 fmtDate 注释）。 */
@@ -97,13 +116,13 @@ function spansToHtml(spans: readonly Span[] | undefined, remById: Map<string, Re
   return out;
 }
 
-function blockToHtml(b: Block, remById: Map<string, Reminder>): string {
+function blockToHtml(b: Block, remById: Map<string, Reminder>, base: string): string {
   switch (b.t) {
     case 'hr':
       return '<hr>';
     case 'img': {
       const alt = esc(b.imgAlt ?? '');
-      const src = esc(b.src ?? '');
+      const src = esc(absImgUrl(b.src ?? '', base));
       return '<figure class="img"><img src="' + src + '" alt="' + alt + '"></figure>';
     }
     case 'code': {
@@ -112,7 +131,7 @@ function blockToHtml(b: Block, remById: Map<string, Reminder>): string {
     }
     case 'fold': {
       const title = spansToHtml(b.title, remById);
-      const kids = (b.children ?? []).map((c) => blockToHtml(c, remById)).join('');
+      const kids = (b.children ?? []).map((c) => blockToHtml(c, remById, base)).join('');
       return (
         '<div class="fold"><div class="fold-title">▼ ' +
         title +
@@ -124,12 +143,12 @@ function blockToHtml(b: Block, remById: Map<string, Reminder>): string {
     case 'ul':
     case 'ol': {
       const tag = b.t;
-      const kids = (b.children ?? []).map((c) => blockToHtml(c, remById)).join('');
+      const kids = (b.children ?? []).map((c) => blockToHtml(c, remById, base)).join('');
       return '<' + tag + '>' + kids + '</' + tag + '>';
     }
     case 'li': {
       const own = spansToHtml(b.spans, remById);
-      const kids = (b.children ?? []).map((c) => blockToHtml(c, remById)).join('');
+      const kids = (b.children ?? []).map((c) => blockToHtml(c, remById, base)).join('');
       // 子块要包一层列表，否则段落会裸在 li 里、缩进全丢
       const nested = kids === '' ? '' : '<ul>' + kids + '</ul>';
       return '<li>' + own + nested + '</li>';
@@ -224,7 +243,8 @@ export function docToHtml(doc: Doc, opts: RenderOpts = {}): string {
   const remById = new Map<string, Reminder>();
   for (const r of remList) remById.set(r.id, r);
 
-  const body = (doc.blocks ?? []).map((b) => blockToHtml(b, remById)).join('');
+  const base = opts.base ?? '';
+  const body = (doc.blocks ?? []).map((b) => blockToHtml(b, remById, base)).join('');
   const name = opts.name ?? '';
   const date = opts.date ?? today();
 

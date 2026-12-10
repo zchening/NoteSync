@@ -20,6 +20,20 @@ const IMG_MAX_BYTES = 8 * 1024 * 1024;
 const IMG_EXT_RE = /\.(png|jpe?g|gif|webp)$/i;
 const CLOUD_FALLBACK = 'dntsgx6t3';
 
+/**
+ * 按扩展名给 Content-Type。
+ * 🔴 服务端只收 jpg/png/webp（白名单在 img.js）：gif 会拿到 415，
+ *   于是这次**只写图床、不写同源**，退化成改造前的行为 —— 可接受，
+ *   因为"MCP 插了个 gif 在手机上看不见"比"整单失败"轻得多。
+ */
+function mimeOf(p: string): string {
+  const dot = p.lastIndexOf('.');
+  const e = dot >= 0 ? p.slice(dot).toLowerCase() : '';
+  if (e === '.png') return 'image/png';
+  if (e === '.webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
 export interface ImageArgs {
   name?: string;
   op?: 'add' | 'remove';
@@ -63,12 +77,27 @@ async function addImage(ctx: ImageCtx, args: ImageArgs): Promise<unknown> {
   const sign = await ctx.remote.upsign(name);
   const url = await cloudUpload(buf, p, sign);
 
+  // ①-b 再写一份同源（图片显示只走这条）。失败只留痕、不阻塞：
+  //      MCP 的职责是"把图放进笔记"，不能因为自家图片接口抖动就整单失败。
+  //      退化后是「只有图床地址」的老形态，与本次改造前完全一致。
+  let src = url;
+  let bak = '';
+  try {
+    src = await ctx.remote.putImage(buf, mimeOf(p));
+    bak = url;
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    console.error(`[img] 同源保存未成功，本文只留图床地址：${why}`);
+  }
+
   // ② 再写正文。这里失败要把已上传的 URL 说出来。
   try {
     const note = await ctx.vault.load(name);
     const doc: Doc = note === null ? emptyDoc() : note.doc;
     const blocks = [...(doc.blocks ?? [])];
-    const block: Block = { t: 'img', src: url };
+    const block: Block = { t: 'img', src };
+    // 🔴 备地址存进真源，渲染侧主地址失败时自动切过来。
+    if (bak !== '') block.imgBak = bak;
     let inserted: 'inline' | 'append';
     const anchor = args.match;
     if (anchor !== undefined && anchor.trim() === '') {
@@ -95,7 +124,11 @@ async function addImage(ctx: ImageCtx, args: ImageArgs): Promise<unknown> {
       inserted = 'inline';
     }
     const r = await ctx.vault.save(name, { ...doc, blocks });
-    return { ok: true, name, url, inserted, blocks: r.chars };
+    // 🔴 返回的 url 必须是**真正写进正文的那个地址**（同源相对路径），
+    //   否则用户拿返回的地址去 note_image op=remove 会一条都匹配不上。
+    const out: Record<string, unknown> = { ok: true, name, url: src, inserted, blocks: r.chars };
+    if (bak !== '') out.backup = bak;
+    return out;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     // 🔴🔴 这一条不能省。吞掉它，用户看到的是"插入失败"，
@@ -115,8 +148,13 @@ async function removeImage(ctx: ImageCtx, args: ImageArgs): Promise<unknown> {
   for (let i = 0; i < blocks.length; i += 1) {
     // `!`：`i < blocks.length` 保证存在，且下面的 b.t / b.src 都要往下传
     const b = blocks[i]!;
-    if (b.t === 'img' && typeof b.src === 'string' && b.src.includes(target)) {
-      hits.push({ i, src: b.src });
+    // 🔴 两个地址都要能匹配：老笔记里图片只有图床地址（imgBak 为空），
+    //   新图的主地址是同源相对路径。只匹配 src 会让"拿图床 URL 删图"
+    //   在老笔记上失效，而用户的习惯恰恰是复制图床链接。
+    const src = String(b.src ?? '');
+    const bak = String(b.imgBak ?? '');
+    if (b.t === 'img' && (src.includes(target) || bak.includes(target))) {
+      hits.push({ i, src });
     }
   }
   if (hits.length === 0) {

@@ -38,6 +38,7 @@
 import { $createImageBlockNode } from '../nodes.ts';
 import { $getSelection, $isRangeSelection, $insertNodes, $createParagraphNode } from 'lexical';
 import type { LexicalEditor } from 'lexical';
+import { dualUpload } from './dual-upload.ts';
 
 /** 压缩后的目标边长上限（老项目 1600px，同值）。 */
 const MAX_EDGE = 1600;
@@ -169,6 +170,32 @@ export async function fetchUpSignTicket(deps: UploadDeps): Promise<UpSignTicket>
   return { cloudName, apiKey, timestamp, signature, uploadPreset, folder };
 }
 
+/**
+ * 主通道：把压缩后的字节写到自家服务器，拿回**同源相对地址**。
+ *
+ * 🔴 为什么这是主通道而不是图床：图床投递域（res.cloudinary.com）在
+ *   国内手机上拿不到字节（2026-12-10 实测解析到 Cloudflare 段），
+ *   而显示图片只走这一个地址。同源之后，链路里不再有第三方 CDN，
+ *   CSP、证书、DNS、图床策略任何一侧变化都影响不到"能不能看"。
+ *
+ * 返回的是服务端给的相对路径（`/api/img/<sha>.jpg`），不是完整 URL ——
+ * 写相对路径进真源，将来换域名不用改全部笔记数据。
+ */
+async function postLocalImage(blob: Blob, deps: UploadDeps): Promise<string> {
+  const r = await fetch(`${deps.base}/api/img`, {
+    method: 'POST',
+    // 必须显式声明类型：服务端据此挡掉"任意文件暂存盘"用法
+    headers: { 'Content-Type': blob.type || 'image/jpeg' },
+    body: blob,
+  });
+  if (!r.ok) {
+    throw new Error(r.status === 413 ? '图片超出服务器上限' : `保存失败 ${r.status}`);
+  }
+  const j = (await r.json()) as { url?: string };
+  if (!j.url) throw new Error('保存响应不完整');
+  return j.url;
+}
+
 /** 拿票 → 组 FormData → 直传 Cloudinary → 回 secure_url。 */
 export async function uploadImage(blob: Blob, ticket: UpSignTicket): Promise<string> {
   const form = new FormData();
@@ -189,6 +216,13 @@ export async function uploadImage(blob: Blob, ticket: UpSignTicket): Promise<str
   if (!r.ok) throw new Error(`上传失败 ${r.status}`);
   const j = (await r.json()) as { secure_url?: string };
   if (!j.secure_url) throw new Error('上传响应不完整');
+  // 🔴 前缀校验必须做（与 MCP 的 cloudUpload 同款，之前网页端漏了）。
+  //   这个地址会写进笔记真源，并在主地址失败时成为**用户可点的跳转目标**。
+  //   若响应被中间人改写或云端异常返回，不校验就等于让笔记里藏一个
+  //   指向任意地址（含 javascript:）的链接。
+  if (!/^https:\/\/res\.cloudinary\.com\//.test(j.secure_url)) {
+    throw new Error('图床返回的地址不在预期域内');
+  }
   return j.secure_url;
 }
 
@@ -208,11 +242,11 @@ export async function uploadImage(blob: Blob, ticket: UpSignTicket): Promise<str
  *   教训来自 S5-d：面板加提醒那版「没选区就什么都不插」，
  *   症状是对账立刻把提醒判死、用户以为功能没实现。
  */
-export function insertImageAtCaret(editor: LexicalEditor, url: string): void {
+export function insertImageAtCaret(editor: LexicalEditor, url: string, backup = ''): void {
   editor.update(
     () => {
       const sel = $getSelection();
-      const node = $createImageBlockNode(url, '');
+      const node = $createImageBlockNode(url, '', backup);
       if ($isRangeSelection(sel)) {
         $insertNodes([node]);
         return;
@@ -256,9 +290,18 @@ export async function handleImageUpload(
     deps.onStatus('正在压缩图片…');
     const blob = await compressImage(file);
     deps.onStatus('正在上传…');
-    const ticket = await fetchUpSignTicket(deps);
-    const url = await uploadImage(blob, ticket);
-    insertImageAtCaret(editor, url);
+    // 🔴 主通道 = 自家服务器（同源，用户实际看到的地址），备通道 = 图床。
+    //   编排细节（并行、6s 上限、备通道失败不阻塞）全在 dual-upload.ts，
+    //   那里有零依赖单测钉着，不在本文件里重复实现一遍。
+    const { src, backup } = await dualUpload(blob, {
+      postLocal: (b) => postLocalImage(b, deps),
+      postCloud: async (b) => {
+        const ticket = await fetchUpSignTicket(deps);
+        return uploadImage(b, ticket);
+      },
+      onWarn: (m) => console.warn('[img]', m),
+    });
+    insertImageAtCaret(editor, src, backup);
     deps.onOk();
     return true;
   } catch (e) {

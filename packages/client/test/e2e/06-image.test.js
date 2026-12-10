@@ -66,16 +66,72 @@ function cloudSignature({ timestamp, folder, uploadPreset }) {
 const canon = (page) =>
   page.evaluate(() => window.__NOTESYNC_CANON__(window.__NOTESYNC_DOC__()));
 
+/** 同源主地址（本文件判据只关心"写进真源的 src 长什么样"，具体哈希无所谓）。 */
+const LOCAL_SRC = '/api/img/' + 'c'.repeat(32) + '.jpg';
+
 /**
- * 装上假图床 + 假签发端点。
- * @returns {{seen: Array, errors: string[]}} seen 收集每次直传的字段
+ * 装上假图床 + 假签发端点 + 假同源图片通道。
+ *
+ * 🔴 2026-12 起上传是**双写**：主 = 自家服务器 `/api/img`（同源，用户实际看到
+ *   的地址），备 = 图床（保留为冗余）。所以这里必须同时准备两个后端 ——
+ *   只挡图床会让主通道打到 harness 的假 API 上拿到 404，上传整单失败，
+ *   所有用例都停在等提示条的 15s 超时里（实测过一次，别再来）。
+ *
+ * @param {{localFail?: boolean, upsignFail?: boolean}} opts
+ * @returns {{seen: Array, errors: string[], localPosts: number[]}} seen 收集每次直传的字段
  */
-async function installFakeCloud(page) {
+async function installFakeCloud(page, opts = {}) {
+  const localFail = opts.localFail === true;
+  const upsignFail = opts.upsignFail === true;
   const seen = [];
   const errors = [];
+  const localPosts = [];
 
-  // 签发端点：返回合法票
+  // 同源图片通道：POST 写图 / GET 取图（同一个 glob，按 method 分）
+  await page.route('**/api/img**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      localPosts.push(req.postDataBuffer()?.length ?? 0);
+      if (localFail) {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: '{"error":"disk"}',
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ url: LOCAL_SRC, reused: false }),
+      });
+      return;
+    }
+    // GET：给一张真 PNG，免得 onerror 干扰"图片是否插进 DOM"的判断
+    if (localFail) {
+      await route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"x"}' });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    });
+  });
+
+  // 签发端点：返回合法票（upsignFail=true 时模拟"服务器未启用上传签名"）
   await page.route('**/api/upsign', async (route) => {
+    if (upsignFail) {
+      await route.fulfill({
+        status: 501,
+        contentType: 'application/json',
+        body: '{"error":"upsign not configured"}',
+      });
+      return;
+    }
     const req = route.request();
     // 🔴 反向自证：content-type 少了就说明客户端没带，那是真bug，必须判红
     if (!(req.headers()['content-type'] || '').includes('application/json')) {
@@ -142,7 +198,7 @@ async function installFakeCloud(page) {
     });
   });
 
-  return { seen, errors };
+  return { seen, errors, localPosts };
 }
 
 /** 造一张 1x1 PNG 的 File 并直接塞进 file input。 */
@@ -204,9 +260,16 @@ test('IMG-02 🔴 图片进真源且往返无损（DecoratorNode 不丢 src）',
     const doc = await page.evaluate(() => window.__NOTESYNC_DOC__());
     const imgBlocks = (doc.blocks || []).filter((b) => b.t === 'img');
     assert.equal(imgBlocks.length, 1, '真源应有一个 img 块，实际=' + JSON.stringify(doc.blocks));
+    // 🔴 2026-12 契约变更：主地址是**同源相对路径**，图床地址退到 imgBak。
+    //   这一条同时钉住"显示源换了"和"备地址还在"，比原来只钉图床地址更有意义。
+    assert.match(
+      String(imgBlocks[0].src || ''),
+      /^\/api\/img\/[a-f0-9]{32}\.jpg$/,
+      'img 块的 src 应是同源相对路径，实际=' + JSON.stringify(imgBlocks[0]),
+    );
     assert.ok(
-      String(imgBlocks[0].src || '').includes('bj_test.jpg'),
-      'img 块应带云端返回的 src，实际=' + JSON.stringify(imgBlocks[0]),
+      String(imgBlocks[0].imgBak || '').includes('bj_test.jpg'),
+      '备地址（imgBak）应是图床返回的 secure_url，实际=' + JSON.stringify(imgBlocks[0].imgBak),
     );
 
     // 往返无损
@@ -246,7 +309,7 @@ test('IMG-03 🔴 云端 URL 走 src 赋值，不进 innerHTML（注入面收口
     });
     assert.equal(info.hasFig, true, '应有 figure.ns-img 容器');
     assert.equal(info.inDom, true, 'img 必须是真实元素（不是 innerHTML 拼出来的字符串）');
-    assert.ok(info.src && info.src.includes('bj_test.jpg'), 'src 应为云端返回地址，实际=' + info.src);
+    assert.ok(info.src && info.src.startsWith('/api/img/'), 'src 应为同源返回地址，实际=' + info.src);
     // 🔴 外链图床不带 referrer，避免泄露访问页地址（老项目同策略）
     assert.equal(info.referrerPolicy, 'no-referrer', '外链图片应设 no-referrer');
   } finally {
@@ -254,13 +317,14 @@ test('IMG-03 🔴 云端 URL 走 src 赋值，不进 innerHTML（注入面收口
   }
 });
 
-test('IMG-04 🔴 签发失败必须看得见（提示条 + 图片未插入）', async () => {
+test('IMG-04 🔴 主通道失败必须看得见（提示条 + 图片未插入）', async () => {
   const page = await openEditor(h.browser(), h.baseUrl(), 'i04', 'pw');
   try {
-    // 签发端点直接 501（对应"服务器未启用上传签名"）
-    await page.route('**/api/upsign', (route) =>
-      route.fulfill({ status: 501, contentType: 'application/json', body: '{"error":"upsign not configured"}' }),
-    );
+    // 🔴 契约变更说明（2026-12）：原来这条判的是"签发失败 ⇒ 整单失败"。
+    //   现在签发只服务于**备通道**，它挂了主通道照样能插图 —— 那是设计意图，
+    //   不是回归。所以"失败可见"这条判据必须改由**主通道失败**来触发，
+    //   否则它会红得像个 bug，把真正该看的信号淹掉。
+    await installFakeCloud(page, { localFail: true });
     await page.click('.ns-editor');
     await attachImage(page);
     await withTimeout(
@@ -281,6 +345,26 @@ test('IMG-04 🔴 签发失败必须看得见（提示条 + 图片未插入）',
     const doc = await page.evaluate(() => window.__NOTESYNC_DOC__());
     const n = (doc.blocks || []).filter((b) => b.t === 'img').length;
     assert.equal(n, 0, '失败时不应插入任何 img 块');
+  } finally {
+    await page.close();
+  }
+});
+
+test('IMG-04b 🔴 签发失败只影响备通道：图仍插入，imgBak 留空', async () => {
+  const page = await openEditor(h.browser(), h.baseUrl(), 'i04b', 'pw');
+  try {
+    await installFakeCloud(page, { upsignFail: true });
+    await page.click('.ns-editor');
+    await attachImage(page);
+    await withTimeout(
+      page.waitForFunction(() => document.querySelector('#uploadNote')?.dataset.kind === 'ok', { timeout: 15000 }),
+      20000,
+      '签发失败时主通道仍应成功',
+    );
+    const doc = await page.evaluate(() => window.__NOTESYNC_DOC__());
+    const b = (doc.blocks || []).find((x) => x.t === 'img');
+    assert.ok(b, '签发失败不该阻止图片插入（主通道是自家服务器）');
+    assert.equal(b.imgBak, undefined, '没备上就是没备上，不能编一个地址');
   } finally {
     await page.close();
   }

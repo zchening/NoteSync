@@ -305,14 +305,64 @@ export function $isFoldNode(node: LexicalNode | null | undefined): node is FoldN
 // ImageBlockNode —— 图片块。Decorator 路径（图片不参与行内文本流）
 // ─────────────────────────────────────────────────────────────────────────
 
+/**
+ * 只允许同源相对路径与 http(s) 绝对地址。
+ *
+ * 🔴 这是安全收口，不是洁癖：失败占位的 href 来自**笔记数据**
+ *   （src / imgBak 都可能是同步或 MCP 写进来的任意字符串），
+ *   而 validate 只校验"是字符串"、不校验协议。直接赋给 `a.href`
+ *   等于开了一个 `javascript:` 点击执行面 —— 正是 P1-12 加 CSP 要堵的那类口子。
+ *   拿不准就**不给链接**，只显示文字。
+ */
+function safeImgHref(u: string): string {
+  const s = u.trim();
+  if (s === '') return '';
+  // `//host/x` 是协议相对外链，不当作同源
+  if (s.startsWith('/') && !s.startsWith('//')) return s;
+  if (/^https?:\/\//i.test(s)) return s;
+  return '';
+}
+
+/**
+ * 图片彻底加载不出来时的可见占位。
+ *
+ * 🔴 存在的理由：这个故障已经复发三次（lazy → CSP → CDN 落点），
+ *   每次的症状都是「零高度 + 1px 边框 = 一条横线」—— 用户看不到图，
+ *   也看不到任何原因，只能来问"是不是坏了"。
+ *   占位把静默失效变成可读信息，并给出唯一还能自救的动作。
+ *
+ * 幂等：同一只 figure 只挂一次（error 可能因 DOM 重建或重复派发多次触发）。
+ */
+function showImgBroken(img: HTMLImageElement, href: string): void {
+  const fig = img.parentElement;
+  if (!fig || fig.querySelector('.ns-img-fail')) return;
+  fig.classList.add('ns-img-broken');
+  const safe = safeImgHref(href);
+  const box = document.createElement(safe === '' ? 'span' : 'a');
+  box.className = 'ns-img-fail';
+  if (safe !== '') {
+    const a = box as HTMLAnchorElement;
+    a.href = safe;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+  }
+  box.textContent = safe === '' ? '图片加载失败' : '图片加载失败 · 点此用浏览器打开';
+  fig.appendChild(box);
+}
+
 export type SerializedImageBlockNode = Spread<
-  { src: string; alt: string },
+  { src: string; alt: string; backup?: string },
   SerializedLexicalNode
 >;
 
 export class ImageBlockNode extends DecoratorNode<HTMLElement> {
   __src: string;
   __alt: string;
+  /**
+   * 备地址（图床 secure_url）。空串 = 没有备地址（历史数据就是这种形态）。
+   * 🔴 不参与 createDOM 的结构，只在 `<img>` 的 error 回调里被读一次。
+   */
+  __backup: string;
 
   /** @internal */
   override $config() {
@@ -324,14 +374,15 @@ export class ImageBlockNode extends DecoratorNode<HTMLElement> {
   }
 
   static override clone(node: ImageBlockNode): ImageBlockNode {
-    return new ImageBlockNode(node.__src, node.__alt, node.__key);
+    return new ImageBlockNode(node.__src, node.__alt, node.__backup, node.__key);
   }
 
   // 第一个参数必须带默认值，原因同 ReminderMarkNode
-  constructor(src = '', alt = '', key?: NodeKey) {
+  constructor(src = '', alt = '', backup = '', key?: NodeKey) {
     super(key);
     this.__src = src;
     this.__alt = alt;
+    this.__backup = backup;
   }
 
   get src(): string {
@@ -342,6 +393,10 @@ export class ImageBlockNode extends DecoratorNode<HTMLElement> {
     return this.getLatest().__alt;
   }
 
+  get backup(): string {
+    return this.getLatest().__backup;
+  }
+
   setSrc(src: string): this {
     this.getWritable().__src = src;
     return this;
@@ -349,6 +404,11 @@ export class ImageBlockNode extends DecoratorNode<HTMLElement> {
 
   setAlt(alt: string): this {
     this.getWritable().__alt = alt;
+    return this;
+  }
+
+  setBackup(backup: string): this {
+    this.getWritable().__backup = backup;
     return this;
   }
 
@@ -390,7 +450,11 @@ export class ImageBlockNode extends DecoratorNode<HTMLElement> {
    *   返回 false 的后果是"改了图的地址但画面不变"，属于静默失效。
    */
   override updateDOM(prev: ImageBlockNode): boolean {
-    return prev.__src !== this.__src || prev.__alt !== this.__alt;
+    return (
+      prev.__src !== this.__src ||
+      prev.__alt !== this.__alt ||
+      prev.__backup !== this.__backup
+    );
   }
 
   /**
@@ -408,6 +472,31 @@ export class ImageBlockNode extends DecoratorNode<HTMLElement> {
     img.decoding = 'async';
     // 图床是外链，不带 referrer 免泄露访问页地址（老项目同策略）
     img.referrerPolicy = 'no-referrer';
+
+    // ── 失败三态：主 → 备 → 可见占位 ──────────────────────────────
+    //
+    // 🔴 这一段的由来（2026-12-10 第三次「图片变一条横线」报障）：
+    //   图床投递域解析到 Cloudflare 段，国内手机直连拿不到字节。
+    //   症状是零高度 + 1px 边框 = 一条横线，用户既看不到图也看不到原因。
+    //   三次复发（lazy → CSP → CDN 落点）暴露的共性是：**只有一条地址**。
+    //   所以这里给出第二条地址 + 明确的失败态，而不是继续赌某条链路永远通。
+    //
+    // 🔴 切换只改 DOM 的 src，**绝不回写真源**（不 setSrc）：
+    //   回写等于把这张图永久降级到备地址，主通道恢复后也回不去了。
+    //   一次网络抖动不该产生持久后果。
+    const primary = this.__src;
+    const backup = this.__backup;
+    let stage = 0; // 0=正在用主地址，1=已切到备地址，2=都失败
+
+    img.addEventListener('error', () => {
+      if (stage === 0 && backup !== '' && backup !== primary) {
+        stage = 1;
+        img.src = backup;
+        return;
+      }
+      stage = 2;
+      showImgBroken(img, backup || primary);
+    });
     return img;
   }
 
@@ -430,6 +519,11 @@ export class ImageBlockNode extends DecoratorNode<HTMLElement> {
     node.getWritable().__src = typeof sv === 'string' ? sv : '';
     const av = serialized.alt;
     node.getWritable().__alt = typeof av === 'string' ? av : '';
+    // 🔴 backup 是后加字段：老数据没有它，必须兜成空串而不是 undefined。
+    //   留 undefined 会让 `backup !== ''` 这类判断意外成立，把 undefined
+    //   当地址塞进 img.src（浏览器会拼成当前页 URL + "undefined"）。
+    const bv = serialized.backup;
+    node.getWritable().__backup = typeof bv === 'string' ? bv : '';
     return node;
   }
 
@@ -437,6 +531,7 @@ export class ImageBlockNode extends DecoratorNode<HTMLElement> {
     super.afterCloneFrom(prev);
     this.__src = prev.__src;
     this.__alt = prev.__alt;
+    this.__backup = prev.__backup;
   }
 }
 
@@ -447,8 +542,8 @@ export interface ImageBlockNode {
   updateFromJSON(serialized: LexicalParseJSON<SerializedImageBlockNode>): this;
 }
 
-export function $createImageBlockNode(src: string, alt = ''): ImageBlockNode {
-  return $applyNodeReplacement(new ImageBlockNode(src, alt));
+export function $createImageBlockNode(src: string, alt = '', backup = ''): ImageBlockNode {
+  return $applyNodeReplacement(new ImageBlockNode(src, alt, backup));
 }
 
 export function $isImageBlockNode(

@@ -530,3 +530,96 @@ test('referencedRemIds 只报真被引用的 id', () => {
   assert.ok(s.has('r1'));
   assert.ok(!s.has('r2'), '未被引用的提醒不该算引用');
 });
+
+/* ================================================================== *
+ * IMG-BAK：图片的第二地址（备通道）
+ *
+ * 🔴 为什么这一节必须存在：图片以前只有一个地址（图床 secure_url）。
+ *   一旦该地址不可达（CSP/证书/CDN/欠费），`<img>` 加载失败 ⇒ 零高度 +
+ *   1px 边框 = 一条横线，用户看不到图也看不到原因。
+ *   修法是把**两个地址都写进真源**，渲染侧失败即切换。
+ *
+ *   但真源一旦新增字段，四处必须同步，漏一处就是"新笔记一同步就炸"：
+ *   ① 类型（Block）② canonical 键顺序 ③ validate 键白名单 ④ merge 三方合并。
+ *   本节的六条判据分别钉这四处 + 往返无损 + 白名单没被放宽。
+ * ================================================================== */
+
+test('IMG-BAK-01 🔴 imgBak 必须通过校验并进入 canonical 输出', () => {
+  const d = {
+    v: 1,
+    blocks: [{ t: 'img', src: '/api/img/abc.jpg', imgBak: 'https://res.cloudinary.com/x/y.jpg' }],
+  };
+  // 🔴 判别力说明：`validateDoc` 是**原样返回入参**（validate.ts 末尾
+  //   `return raw as Doc`），所以"断言返回值里的 imgBak 等于入参"是恒真的
+  //   —— 入参和返回值是同一个对象。真正的信号只有两个：
+  //   ① 不抛（未知键会被硬拒）② canonical 输出里真的带上了它。
+  assert.doesNotThrow(() => validateDoc(d), 'imgBak 被当成未知键拒了');
+  const c = canonicalize(d);
+  assert.ok(
+    c.includes('"imgBak":"https://res.cloudinary.com/x/y.jpg"'),
+    'canonical 输出里没有 imgBak —— 备地址会静默丢失，实际=' + c,
+  );
+});
+
+test('IMG-BAK-02 canonical 键顺序：imgBak 紧跟 imgAlt（按 schema 定义顺序，非字典序）', () => {
+  const d = { v: 1, blocks: [{ t: 'img', imgBak: 'B', imgAlt: 'A', src: 'S' }] };
+  assert.equal(
+    canonicalize(d),
+    '{"v":1,"blocks":[{"t":"img","src":"S","imgAlt":"A","imgBak":"B"}]}',
+    '键顺序不对 ⇒ 两端 canonical 字节不等 ⇒ 每次同步都判成冲突',
+  );
+});
+
+test('IMG-BAK-03 省略默认值：imgBak 为空串时不出现该键（canonical 规则 2）', () => {
+  const d = { v: 1, blocks: [{ t: 'img', src: 'S', imgBak: '' }] };
+  assert.equal(canonicalize(d), '{"v":1,"blocks":[{"t":"img","src":"S"}]}');
+});
+
+test('IMG-BAK-04 🔴 未登记的键仍必须被拒（证明没有为了 imgBak 放宽白名单）', () => {
+  assert.throws(
+    () => validateDoc({ v: 1, blocks: [{ t: 'img', src: 'S', imgBakX: 'X' }] }),
+    /E_BLOCK_SHAPE/,
+    '白名单被放宽了 —— 任意未知键都能进真源，等于把校验收掉',
+  );
+});
+
+test('IMG-BAK-05 🔴 两侧各改不同字段走真合并路径时，imgBak 不得丢', () => {
+  // 🔴 形状很关键：mergeBlock 有「任一侧等于 base 就整体返回另一侧」的短路
+  //   （merge.ts:547-549）。若只让一侧改 imgBak，走的是短路，根本测不到合并逻辑。
+  //   必须两侧各改**不同**字段，才落到 `const out = { t: l.t }` 那条真合并路径。
+  const a = { v: 1, blocks: [{ t: 'img', src: 'S', imgAlt: 'A', imgBak: 'bak' }] };
+  const l = structuredClone(a);
+  l.blocks[0].src = 'S2'; // 左侧改 src
+  const r = structuredClone(a);
+  r.blocks[0].imgAlt = 'A2'; // 右侧改 imgAlt
+  const m = mergeDocs(a, l, r);
+  assert.equal(m.doc.blocks[0].src, 'S2', 'src 应取左侧改动');
+  assert.equal(m.doc.blocks[0].imgAlt, 'A2', 'imgAlt 应取右侧改动');
+  assert.equal(
+    m.doc.blocks[0].imgBak,
+    'bak',
+    '合并后 imgBak 丢了 —— 备通道地址在同步时静默消失，图又变回单点',
+  );
+});
+
+test('IMG-BAK-05b 一侧只改 imgBak 时取该侧（短路路径回归）', () => {
+  const a = { v: 1, blocks: [{ t: 'img', src: 'S', imgBak: 'old' }] };
+  const l = structuredClone(a);
+  l.blocks[0].imgBak = 'newL';
+  const r = structuredClone(a);
+  const m = mergeDocs(a, l, r);
+  assert.equal(m.doc.blocks[0].imgBak, 'newL', '一侧改了备地址却没合进来');
+  assert.equal(m.conflicts.length, 0, '一侧改动不应报冲突');
+});
+
+test('IMG-BAK-06 往返无损：含 imgBak 的文档 canonical → parse 深等', () => {
+  const d = {
+    v: 1,
+    blocks: [
+      { t: 'img', src: '/api/img/a.jpg', imgAlt: '图注', imgBak: 'https://res.cloudinary.com/x/a.jpg' },
+      { t: 'p', spans: [{ t: '正文' }] },
+    ],
+  };
+  const round = parseDoc(canonicalize(d));
+  assert.deepEqual(round, d, '含 imgBak 的文档往返后不等');
+});

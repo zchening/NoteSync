@@ -978,6 +978,24 @@ header.ns-top {
   cursor: zoom-in;
 }
 
+/* 图片彻底加载不出来（主备两个地址都失败）：收起那条 1px 边框的"横线"，
+   换成可读占位。🔴 只在 onerror 终态由 nodes.ts 的 showImgBroken 加
+   `.ns-img-broken`，正常加载时这套规则完全不参与 —— 千万别把
+   display:none 挂到 `.ns-img img` 上，那会把所有正常图也一起藏掉。
+   底色/描边一律取主题变量，不写字面量（换肤时字面量会隐形）。 */
+.ns-img-broken img { display: none; }
+.ns-img-fail {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 92px; padding: 14px;
+  border: 1px dashed var(--line); border-radius: 10px;
+  background: var(--box-bg);
+  color: var(--muted);
+  font-size: 13px; line-height: 1.5; letter-spacing: .02em;
+  text-decoration: none;
+}
+a.ns-img-fail { cursor: pointer; }
+a.ns-img-fail:hover { color: var(--fg); border-color: var(--muted); }
+
 footer.ns-foot {
   display: flex; align-items: center; justify-content: center; gap: 7px;
   padding: 14px 18px; font-size: 12px; color: var(--muted);
