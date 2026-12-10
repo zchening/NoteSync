@@ -297,13 +297,13 @@ test('COMPOSE-E2E-05 🔴🔴 真机 v3.1.4 两跳塌方：第二跳帧间仅掉
       t.growTo(129);
     });
     await page.waitForFunction(
-      () => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)),
+      () => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)),
       null,
       { timeout: 5000 },
     );
 
     // 第一跳 129→21（真机：gate:collapse extreme collapse 129->21）
-    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.collapseNoStart('x'.repeat(21)));
+    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.collapseNoStart('字'.repeat(21)));
     await page.waitForFunction(
       () => window.__NOTESYNC_COMPOSE_TEST__.flightLines().join('\n').includes('gate:collapse'),
       null,
@@ -367,7 +367,7 @@ test('COMPOSE-E2E-06 🔴🔴 渐进放血后再大幅塌方：解冻锚必须�
       t.growTo(129);
     });
     await page.waitForFunction(
-      () => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)),
+      () => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)),
       null,
       { timeout: 5000 },
     );

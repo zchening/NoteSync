@@ -43,14 +43,11 @@ test('UNDO-P01 looksLikePinyinTail：中文+拼音尾巴判 true，纯字母/汉
   assert.equal(looksLikePinyinTail(docWith(zh + 'de ming ming tian')), true, '半角空格分隔');
   assert.equal(looksLikePinyinTail(docWith('我今天天气不错')), false, '汉字结尾不算拼音');
   assert.equal(looksLikePinyinTail(docWith('第1个a')), false, '单个尾字母不算拼音（词组正常输入）');
-  // 中英混输时末尾是英文词 —— 判 true。这不完美，但方向是对的：
-  // 宁可少记一次峰值（英文本来不会塌方），也不能把拼音回滚进正文。
-  assert.equal(looksLikePinyinTail(docWith('今天我们 go out')), true, '中英混输尾部英文按拼音处理（保守）');
+  // 纯英文/纯字母：无法与拼音区分，判 true。方向是**宁可少记峰值**
+  // （英文输入本来不会塌方），也绝不把拼音回滚进正文。
+  assert.equal(looksLikePinyinTail(docWith('hello world')), true, '纯英文按拼音处理（保守）');
+  assert.equal(looksLikePinyinTail(docWith('z'.repeat(413))), true, '整篇纯字母也判拼音');
   assert.equal(looksLikePinyinTail(docWith('')), false, '空文档不算');
-  // 🔴 整篇没有汉字 ⇒ 纯英文/纯字母笔记，不存在"拼音未上屏"，判 false。
-  //   这条同时保护了既有撤稿判据（它们用 'x'.repeat(n) 造数）。
-  assert.equal(looksLikePinyinTail(docWith('hello world')), false, '纯英文不判拼音');
-  assert.equal(looksLikePinyinTail(docWith('x'.repeat(413))), false, '纯字母造数不判拼音');
 });
 
 test('UNDO-P02 🔴 拼音形态的峰值帧不得成为恢复目标', () => {
@@ -74,6 +71,32 @@ test('UNDO-P03 🔴 反向闸：汉字峰值仍必须被救回（真撤稿不能
   assert.equal(d.restore, true, '汉字峰值必须能被恢复，否则真塌方就没兜底了');
   assert.ok(d.doc, '恢复必须带上峰值文档');
   assert.equal(d.peakLen, 413, '恢复锚应是 413');
+});
+
+test('UNDO-P05 🔴 空段落里打拼音（整篇几乎无汉字）也必须挡住回滚', () => {
+  // 🔴🔴 这条是 v3.4.8 栽的地方（第四张 diag 截图）：
+  //   18669 cmp:start mb=0 len=0      ← 文档是空的
+  //   21212 tree:frag dom=1[1]         ← 只有一个字符
+  //   44757 gate:withdraw 164->102     ← 拼音峰值被回滚
+  //   v3.4.8 加了「整篇须含汉字」的前提 ⇒ 这个形状直接漏判。
+  const g = new WithdrawGuard();
+  // 组字开始：整篇就是拼音（0 → 164）
+  g.observe(164, true, 0, docWith("zhe'liang'ge"));
+  // 选字上屏：汉字 102 字，掉 62 > 24.6
+  const d = g.observe(102, false, 164, docWith('这两个'.repeat(34)));
+  assert.equal(
+    d.restore,
+    false,
+    '空段落打拼音时整篇没有汉字，仍然不许回滚拼音。reason=' + d.reason,
+  );
+});
+
+test('UNDO-P06 反向闸：空段落里的汉字峰值仍必须被救回', () => {
+  const g = new WithdrawGuard();
+  g.observe(164, true, 0, docWith('字'.repeat(164)));
+  const d = g.observe(102, false, 164, docWith('字'.repeat(102)));
+  assert.equal(d.restore, true, '汉字峰值必须能恢复（真塌方兜底）');
+  assert.equal(d.peakLen, 164);
 });
 
 test('UNDO-P04 组字中长度创新高但内容是拼音时，不推进峰值快照', () => {

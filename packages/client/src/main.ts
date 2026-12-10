@@ -3397,7 +3397,7 @@ function mountEditor(name: string, initialDoc?: Doc): void {
       editorHost.dispatchEvent(
         new InputEvent('beforeinput', {
           inputType: 'insertCompositionText',
-          data: 'x'.repeat(compLen),
+          data: '字'.repeat(compLen),
           isComposing: true,
           bubbles: true,
         } as InputEventInit),
@@ -3406,7 +3406,7 @@ function mountEditor(name: string, initialDoc?: Doc): void {
         const root = $getRoot();
         root.clear();
         const p = $createParagraphNode();
-        p.append($createTextNode('x'.repeat(shortLen)));
+        p.append($createTextNode('字'.repeat(shortLen)));
         root.append(p);
       });
     },
@@ -3416,7 +3416,7 @@ function mountEditor(name: string, initialDoc?: Doc): void {
       editorHost.dispatchEvent(
         new InputEvent('beforeinput', {
           inputType: 'insertCompositionText',
-          data: 'x'.repeat(n),
+          data: '字'.repeat(n),
           isComposing: true,
           bubbles: true,
         } as InputEventInit),
@@ -3425,7 +3425,7 @@ function mountEditor(name: string, initialDoc?: Doc): void {
         const root = $getRoot();
         root.clear();
         const p = $createParagraphNode();
-        p.append($createTextNode('x'.repeat(n)));
+        p.append($createTextNode('字'.repeat(n)));
         root.append(p);
       });
     },
@@ -3452,7 +3452,7 @@ function mountEditor(name: string, initialDoc?: Doc): void {
         const root = $getRoot();
         root.clear();
         const p = $createParagraphNode();
-        p.append($createTextNode('x'.repeat(botchedLen)));
+        p.append($createTextNode('字'.repeat(botchedLen)));
         root.append(p);
       });
       // input 事件（浏览器应用完的同一任务）⇒ 接管在此用完整串覆盖
@@ -3465,7 +3465,7 @@ function mountEditor(name: string, initialDoc?: Doc): void {
       editorHost.dispatchEvent(
         new InputEvent('beforeinput', {
           inputType: 'insertCompositionText',
-          data: 'x'.repeat(n),
+          data: '字'.repeat(n),
           isComposing: false,
           bubbles: true,
         } as InputEventInit),
@@ -3474,7 +3474,7 @@ function mountEditor(name: string, initialDoc?: Doc): void {
         const root = $getRoot();
         root.clear();
         const p = $createParagraphNode();
-        p.append($createTextNode('x'.repeat(n)));
+        p.append($createTextNode('字'.repeat(n)));
         root.append(p);
       });
     },

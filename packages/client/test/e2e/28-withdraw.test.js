@@ -136,7 +136,7 @@ test('WD-E2E-03 🔴 撤稿后组字恢复 ⇒ 树同步取消（绝不重建杀
       for (let n = 10; n <= 100; n += 10) t.growTo(n);
       t.growTo(108);
     });
-    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)), null, { timeout: 5000 });
     // 撤稿帧：comp=0 整串被啃到 13
     await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.withdrawTo(13));
     // 撤稿必须只落账模型、延迟树同步（wd:defer），绝不立即重建
@@ -183,7 +183,7 @@ test('WD-E2E-04 🔴 撤稿后无恢复 ⇒ 1200ms 观察窗后延迟重建（�
       for (let n = 10; n <= 100; n += 10) t.growTo(n);
       t.growTo(108);
     });
-    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)), null, { timeout: 5000 });
     await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.withdrawTo(13));
     // 不发任何 comp=1 帧（组字态已随撤稿转假）：观察窗 1200ms 到期后必须重建。
     // 🔴 900ms 时点先断言「尚未重建」——v3.0.16 的 600ms 窗口在此时点已重建
@@ -227,7 +227,7 @@ test('WD-E2E-05 🔴🔴 锚点死亡自愈：4 帧空转 ⇒ wd:reboot 结束�
       for (let n = 10; n <= 100; n += 10) t.growTo(n);
       t.growTo(108);
     });
-    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)), null, { timeout: 5000 });
     // 撤稿判定：延迟同步激活（wdFreeze=true、观察窗计时中）
     await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.withdrawTo(13));
     await page.waitForFunction(
@@ -287,7 +287,7 @@ test('WD-E2E-06 🔴🔴 机制收尾后锚点死亡：空转 4 帧必须仍触�
       for (let n = 10; n <= 100; n += 10) t.growTo(n);
       t.growTo(108);
     });
-    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)), null, { timeout: 5000 });
     // 撤稿判定后**不喂任何组字帧**：1200ms 窗口到期 → wd:sync 重建 → 机制收尾
     await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.withdrawTo(13));
     await page.waitForFunction(
@@ -349,7 +349,7 @@ test('WD-E2E-07 🔴🔴 reboot 本身不得 blur（拆会话＝掐断用户语�
       for (let n = 10; n <= 100; n += 10) t.growTo(n);
       t.growTo(108);
     });
-    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)), null, { timeout: 5000 });
     await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.withdrawTo(13));
     // 等机制收尾（wd:sync、timer=null）——WD-E2E-06 同款前置
     await page.waitForFunction(
@@ -431,7 +431,7 @@ test('WD-E2E-08 🔴🔴 残串涨过基线但没过峰值必须重建上屏；�
       for (let n = 10; n <= 100; n += 10) t.growTo(n);
       t.growTo(108);
     });
-    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)), null, { timeout: 5000 });
 
     // ── 第一相：非组字通道把树抬起（超过基线 13、低于峰值 108）⇒ 必须重建 ──
     //   collapse() 探针是纯 ed.update（无 beforeinput）——等价于真机上 blur
@@ -443,7 +443,7 @@ test('WD-E2E-08 🔴🔴 残串涨过基线但没过峰值必须重建上屏；�
       { timeout: 5000 },
     );
     await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.end()); // ce ⇒ 组字态转假（不再重摆观察窗）
-    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.collapse('x'.repeat(20)));
+    await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.collapse('字'.repeat(20)));
     await page.waitForFunction(
       () => window.__NOTESYNC_COMPOSE_TEST__.treeTextLen() === 20,
       null,
@@ -481,7 +481,7 @@ test('WD-E2E-09 🔴 窗口内用户手动打字 ⇒ wd:sync 必须 skip（手�
       for (let n = 10; n <= 100; n += 10) t.growTo(n);
       t.growTo(108);
     });
-    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)), null, { timeout: 5000 });
     await page.evaluate(() => window.__NOTESYNC_COMPOSE_TEST__.withdrawTo(13));
     await page.waitForFunction(
       () => window.__NOTESYNC_COMPOSE_TEST__.flightLines().join('\n').includes('wd:defer peak=108'),
@@ -539,7 +539,7 @@ test('WD-E2E-10 🔴🔴 reboot 连续救不活必须升级 blur/focus（无塌�
       for (let n = 10; n <= 100; n += 10) t.growTo(n);
       t.growTo(108);
     });
-    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('x'.repeat(20)), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__NOTESYNC_DOC__() && JSON.stringify(window.__NOTESYNC_DOC__()).includes('字'.repeat(20)), null, { timeout: 5000 });
     // 无塌方空转形状：stallBi 不动树（markDirty 制造「有 flush 但树长不变」），
     //   组字串 200 远长于树 108 ⇒ 帧帧空转、无掉幅可拦——正是真机 19:35 的形状。
     // 第一轮：dead ⇒ reboot（fails=1）——**不得升级**，先给懒重连一次机会
