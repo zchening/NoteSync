@@ -261,6 +261,62 @@ export interface WithdrawDecision {
   reason: string;
 }
 
+/** 从 Doc 形状的对象里取出正文本（纯函数，不依赖 editorState）。 */
+function docPlainText(d: unknown): string {
+  const out: string[] = [];
+  const walk = (bs: unknown): void => {
+    if (!Array.isArray(bs)) return;
+    for (const b of bs as Array<Record<string, unknown>>) {
+      for (const key of ['spans', 'title'] as const) {
+        const arr = b[key];
+        if (Array.isArray(arr)) {
+          for (const s of arr as Array<Record<string, unknown>>) {
+            const t = s['t'];
+            if (typeof t === 'string') out.push(t);
+          }
+        }
+      }
+      const txt = b['text'];
+      if (typeof txt === 'string') out.push(txt);
+      walk(b['children']);
+    }
+  };
+  const doc = d as { blocks?: unknown } | null | undefined;
+  walk(doc?.blocks);
+  return out.join('');
+}
+
+/**
+ * 这一帧的文档末尾是不是**还在拼音形态**（字母/拼音分隔符/空格，没有汉字）。
+ *
+ * 🔴🔴 用途只有一个：决定**这一帧配不配当撤稿恢复的峰值快照**。
+ *
+ *   病根（2026-12-10 第三次报障）：豆包的拼音串越打越长，`WithdrawGuard`
+ *   按"长度创新高"记峰值 ⇒ 峰值帧恰好是拼音串。选字上屏后汉字更短，
+ *   drop 越过 15% 阈值 ⇒ 判「撤稿」⇒ 回写峰值 ⇒ **拼音被写回正文**。
+ *
+ *   为什么敢用"末尾形态"这么粗的判据：恢复的前置条件是 `peakDoc != null`，
+ *   宁可少恢复（英文笔记的峰值也被跳过），也不能把拼音回滚进正文 ——
+ *   丢字有守卫兜、正文变拼音没兜。
+ */
+export function looksLikePinyinTail(d: unknown): boolean {
+  const text = docPlainText(d);
+  if (text === '') return false;
+  // 🔴🔴 前提：整篇**至少要有一个汉字**。
+  //   没有汉字说明这是纯英文/纯字母笔记（或用户还没输入中文），
+  //   那种场景不存在"拼音未上屏"这回事 —— 判据必须让路，否则英文笔记
+  //   的撤稿保护会被整条关掉（守卫再也不记峰值）。
+  //   中文笔记打拼音时，前面的汉字一定在，前提成立。
+  if (!/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(text)) return false;
+  // 🔴 只抓「末尾连续的字母/分隔符串」，**不能**用固定长度切片（slice(-48)）：
+  //   拼音尾巴只有十来字符时，48 字切片会把前面的汉字也算进来 ⇒ 判据失效，
+  //   而那个失效是静默的（看起来一切正常，只是又变回拼音）。
+  const m = /[a-zA-Z'\u2019\u00b7 \u3000]+$/.exec(text);
+  if (m === null) return false;
+  // 至少两个字母才算拼音尾巴：单个尾字母（如"第1个a"）是正常输入，不该拦
+  return /[a-zA-Z]{2,}/.test(m[0]);
+}
+
 export class WithdrawGuard {
   /** active=组字会话进行中；ending=组字态已转假、撤稿宽限窗口（见下）；idle=无会话。 */
   private phase: 'idle' | 'active' | 'ending' = 'idle';
@@ -328,22 +384,25 @@ export class WithdrawGuard {
     exported: unknown,
   ): WithdrawDecision {
     if (composing) {
+      // 🔴🔴 v3.4.8：拼音形态的帧**不推进峰值快照**（见 looksLikePinyinTail）。
+      //   一旦让它当峰值，选字上屏后汉字变短就会被判「撤稿」并回写拼音。
+      const pinyinFrame = looksLikePinyinTail(exported);
       if (this.phase === 'ending') {
         // 组字还在继续（comp=1 帧又来了）⇒ 刚才的缩水是**修订**不是撤稿：
         // 中止 pending，峰值以当前帧为基准重续（继续对抗历史峰值会与输入法打架）。
         this.phase = 'active';
         this.peakLen = currentLen;
-        this.peakDoc = exported;
+        this.peakDoc = pinyinFrame ? null : exported;
         this.evalsLeft = 0;
         return { restore: false, doc: null, peakLen: this.peakLen, currentLen, reason: 'resumed' };
       }
       if (this.phase === 'idle') {
         this.phase = 'active';
         this.peakLen = currentLen;
-        this.peakDoc = exported;
+        this.peakDoc = pinyinFrame ? null : exported;
         return { restore: false, doc: null, peakLen: this.peakLen, currentLen, reason: '' };
       }
-      if (currentLen > this.peakLen) {
+      if (currentLen > this.peakLen && !pinyinFrame) {
         this.peakLen = currentLen;
         this.peakDoc = exported;
       }
