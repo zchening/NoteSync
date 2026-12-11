@@ -7,10 +7,11 @@
 ![PWA](https://img.shields.io/badge/形态-PWA%2FAPK-orange)
 ![零知识](https://img.shields.io/badge/服务端-零知识-success)
 
-官网：`https://notesync.xuyinji.com.cn/`
-在线使用：`https://notesync.xuyinji.com.cn/write`
-App 包名 `cn.com.xuyinji.notesync`
-仓库 `zchening/NoteSync`
+- 官网：`https://notesync.xuyinji.com.cn/`
+- 在线使用：`https://notesync.xuyinji.com.cn/write`
+- App 包名 `cn.com.xuyinji.notesync`
+- 仓库 `zchening/NoteSync`
+
 
 NoteSync 是端到端加密笔记；本仓库是重写版。它和老项目完全隔离：域名、端口、数据目录、密钥存储、笔记文件都不共用。
 
