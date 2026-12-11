@@ -12,6 +12,10 @@
 🔴 **bj 与老项目是隔离的两个项目**（用户明确要求）：独立前缀 `notesync_bj_`、独立数据目录、
 独立部署目录。**"与老项目的差异"默认按"重写进度未完成"分类，不是回归。**
 
+🔴 **一个域名两个身份**（2026-12-11 命名统一，ARCH §4.11）：官网占根 `/`（Caddy file_server），
+App 首屏占 `/write`（`HOME_PATH`，不是笔记名），笔记直链是 `/<笔记名>`。**新增静态资源必须
+同步 Caddy notesync 段的 `@appPaths` 枚举**，漏了线上 404；SSE 必须保持独立 `handle /api/stream/*`。
+
 ## 动手之前
 
 - [ ] 涉及视觉/交互 ⇒ 读 `docs/replication-discipline.md`
@@ -52,7 +56,8 @@ cd D:/Users/zchen/Documents/WorkBuddyProject/NoteSync
 
 - 🔴🔴 **部署网页只跑 `_bj_deploy_web.py`，绝不再跑 `_bj_deploy3.py`**：deploy3 是 S7-b **初次搭建**的第三步，其第 2/6 步是 `rmdir /s /q C:\Services\NoteSyncBj\data` —— **它会删掉生产数据**（笔记密文、街机档案、`wk-mode.txt` 写入凭据闸档位）。`wk-mode.txt` 一没，凭据闸静默从 `full` 退回 `off`（安全回归，且不报错）。`_bj_deploy_web.py` 只替换 `www/` 与服务端源码，`data/` 一字节不动（2026-10-08 v3.0.0 实跑并自证 `data/notes` 非空）。
 - 服务在 **8090**（不是老项目的 8080），数据目录 `C:\Services\NoteSyncBj\data`
-- 部署后必查：`/healthz` 的 `version` 等于刚 bump 的值；`/api/upsign` **POST** 返 200（它是 POST-only，GET 本就 404，别误判成故障）；`/api/img/<32位十六进制>.jpg` GET 返 **404**（新接口探活：返回 200 说明命中了 SPA 回落、图片分支没挂上，那样所有图都会变成一条横线）
+- 部署后必查：`/healthz` 的 `version` 等于刚 bump 的值**且 `buildDate` 变了**（`nssm start` 会偶发假失败——healthz 200 来自**旧进程**，只看 200 会误判部署成功，2026-12-11 实锤，须手动 stop+start）；`/api/upsign` **POST** 返 200（它是 POST-only，GET 本就 404，别误判成故障）；`/api/img/<32位十六进制>.jpg` GET 返 **404**（新接口探活：返回 200 说明命中了 SPA 回落、图片分支没挂上，那样所有图都会变成一条横线）
+- 🔴 **线上 Caddy 在 `C:\Services\Caddy\Caddyfile`（GBK 注释），本地仓库副本是过期的**；改配置的纪律：备份 → 字节级生成（保留其余段）→ `"C:\Services\Caddy\caddy.exe" validate --config X --adapter caddyfile`（不在 PATH）→ 覆盖 → reload（admin API 127.0.0.1:2019）→ admin API `/config/` 确认。坑：`@matcher` 同名不能定义两次（合并成一行 path）；`redir` 必须两参（`redir / 302`）
 - 🔴 **新增服务端文件必须同步加进上传清单**（`_bj_deploy_web.py` 里 `("server.js", "failmap.js", "guards.js", "upsign.js", "net-ip.js", "img.js")`），漏了就是 ESM 找不到模块、服务起不来
 - 🔴 **新增静态资源子目录**（如 `.well-known/`、`icons/`）要确认两处都放行：`_bj_deploy_web.py` 用 `os.walk` 递归上传；`build.mjs` 的"跳过点文件"过滤器要放行 `.well-known`（否则文件在仓库里、产物里没有、线上 404 而构建日志正常）
 - 凭据：SSH 走 `~/.ssh/notesync_deploy`（ed25519），脚本里不出现密码
@@ -118,6 +123,7 @@ git push origin main
 - 🔴 **调用点传锚要传会话峰值，不传模型长**：update 监听里的 `prevLen` 是 `docTextLen(before)`（**模型相对**），渐进放血形状下模型已被残串覆盖、远低于水位线会话峰值——塌方路径锚取 `max(prevLen, withdrawGuard.peak)`，`scheduleDeferredTreeSync` 里再来一道 max 闸（延迟同步已激活时只涨不跌）。
 - 🔴🔴 **原生桥异步值的行，绝不显占位符「…」，要「先隐后就地填空」＋冷启动预热**（v3.3.4 实锤，用户否决了 v3.3.3 的「…」占位）：关于页 App 版本号走 `getVersion()` 桥（真机约 1-2s）。v3.3.3 先显 `…` 再换真值——用户看到"点点点→版本号"跳变仍难看。正确做法（仿老项目 v10.2.2）：① **冷启动预热** `warmUpNativeVersion()`（`ota-native.ts`，壳内无条件预热一次，结果缓存）；② 关于页打开时**优先用缓存同步显形**；③ 缓存未回则**先 `hidden` 藏行**，桥回后**就地填空显形**（`textContent` 填真值再 `remove('hidden')`）——绝不先显占位符。取不到（桥失败）保持隐藏，不显占位符。**任何「值要等桥/接口」的 UI 元素，要么冷启动预热让它同步到手，要么先隐后填空，绝不用「…」这类占位符先显**（占位符跳变比"晚一拍出现"更扎眼）。判据 VVW-08b 先红后改（壳内 mock `window.Capacitor` + 慢 `getVersion` 1.5s：断言 App 版本行任何时刻都不出现 `…`、桥回后就地显形填真值）。
 
+- 🔴🔴 **keepalive 时代模拟"断推"只能走服务端故障注入**（v3.4.10 实锤两次穿透）：推送 POST 带 `keepalive`（PUSHREL-01，锁屏抢推防丢字，**不许随手去掉**），页面卸载瞬间的在途请求由浏览器网络栈接管——`page.route` 拦不到，JS 层 fetch mock 随页面销毁也拦不到（`addInitScript` 还只对下一次导航生效）。要测"推送失败→草稿兜底→重开弹条"，用 `h.blockPush(noteId)`（harness 对该笔记 POST 一律 503，与真断网同走 network-fail 分支）。判据 PUSHREL-01~04（钉语义：**凡 POST 的笔记请求必 keepalive**，不钉行号——同形态 fetch 有三处）。
 - 🔴🔴 **同步回灌 `SyncDeps.setDoc` 必须先把 incoming doc 发布成 `latestDoc`（`applyRemoteDocRef`）再 `docToLexical`**：否则 update 监听导出时用的是旧 `reminders`，远端新增提醒会抛 `E_SPAN_REM_MISSING` ⇒ 首次 pull reject、状态永停 syncing、SSE 不打开（2026-11-29 diag 实锤）。`start()` 与三处 setDoc 必须有异常边界降级 offline；判据 REM-22 先红后绿。
 
 ## 深入文档

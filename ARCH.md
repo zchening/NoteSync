@@ -317,6 +317,20 @@ contenteditable 的 DOM 就是真源
   走"存密钥 → 整页重载 → 自动解锁分支"，那条分支没有 `nsDrawConsume`；`#p=` 与 `handleScanRaw`
   同族，多写一条等于让直链入口凭空吞掉刷新开奖（判据 DR-07b）。
 
+### 4.11 命名统一：一个域名、一个名字、一个包名（2026-12-11，v3.4.9）
+
+- **官网与 App 同主机** `https://notesync.xuyinji.com.cn`：根 `/` 是官网静态（Caddy file_server），
+  App 首屏 `/write`（`HOME_PATH='write'`，`noteNameFromPath` 命中即返回空走首屏），
+  笔记直链仍是 `/<笔记名>`。🔴 新增静态资源必须同步 Caddy notesync 段的 `@appPaths`
+  枚举（handle 首命中即终止，漏了就线上 404）；SSE 必须保持独立 `handle /api/stream/*`
+  （keepalive off + flush_interval -1，合并进通用反代 = 实时同步静默失效）。
+- **App 名统一 NoteSync**（去 X）、包名 `cn.com.xuyinji.notesync`（assetlinks / applicationId /
+  strings.xml 两字段 / capacitor appId 四处一致）。Java 包声明 `cn.xuyinji.bj` **按计划保留**——
+  AGP 8 已与 applicationId 解耦，改了会断四个判据（AGP-01~04）。
+- **GitHub 两仓**：老 `zchening/NoteSync-legacy`、新 `zchening/NoteSync`（老仓改名后 GitHub 自动重定向不保证永久）。
+- **三旧域已下线**（bj/note/biji 的 Caddy 段删除）；`write` 进双端保留字
+  （`guards.RESERVED_IDS` 与 `egg/registry.ts RESERVED_ROUTES`，判据 RENAME-RES-*）。
+
 ## 5. 五条红线（写进 code review checklist）
 
 1. **运行时零依赖** —— 产物里不许出现未经审读的第三方代码；服务端零 npm 依赖。
