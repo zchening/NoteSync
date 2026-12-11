@@ -13,7 +13,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,9 +22,14 @@ const REPO = resolve(HERE, '..', '..', '..');
 const CLIENT = resolve(REPO, 'packages', 'client');
 const read = (rel) => readFileSync(resolve(REPO, rel), 'utf8');
 const readClient = (rel) => readFileSync(resolve(CLIENT, rel), 'utf8');
-// 官网是独立仓库，不在这里；判据必须读真源，不能读不存在的相对路径假装红。
+// 官网是独立仓库，CI 里不存在；本地存在时必须验，CI 上跳过而不是假红。
 const SITE = resolve('D:/Users/zchen/Documents/WorkBuddyProject/NoteSync/_gh_website');
+const hasSite = existsSync(resolve(SITE, 'index.html'));
 const readSite = (rel) => readFileSync(resolve(SITE, rel), 'utf8');
+// android/.../assets/capacitor.config.json 是 `npx cap sync` 产物，不进 git；
+// CI 里没有它。存在时验，不存在时跳过（源 capacitor.config.json 恒验）。
+const ANDROID_CAP = 'android/app/src/main/assets/capacitor.config.json';
+const hasAndroidCap = existsSync(resolve(REPO, ANDROID_CAP));
 const STRIP = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 const NEW_HOST = 'https://notesync.xuyinji.com.cn';
@@ -32,8 +37,11 @@ const NEW_PKG = 'cn.com.xuyinji.notesync';
 
 /* ---------------- 域名 ---------------- */
 
-test('RENAME-DOMAIN-01: Capacitor 源与产物都指向新域的 /write', () => {
-  for (const p of ['capacitor.config.json', 'android/app/src/main/assets/capacitor.config.json']) {
+test('RENAME-DOMAIN-01: Capacitor 源与产物都指向新域的 /write', (t) => {
+  const targets = ['capacitor.config.json'];
+  if (hasAndroidCap) targets.push(ANDROID_CAP);
+  else t.diagnostic && t.diagnostic('cap sync 产物不在本环境，跳过产物断言');
+  for (const p of targets) {
     const j = JSON.parse(read(p));
     assert.equal(j.server.url, NEW_HOST + '/write', p + ' server.url');
     assert.equal(j.appName, 'NoteSync', p + ' appName');
@@ -153,19 +161,26 @@ test('RENAME-HOME-06: 通知冷启拼 URL 取 origin，不取带路径的 server
 
 /* ---------------- 官网 ---------------- */
 
-test('RENAME-SITE-01: 官网真源与产物都不再指向旧域', () => {
-  for (const p of [
-    '_gh_website/tools/_mk_v11.py',
-    '_gh_website/index.html',
-  ]) {
-    const s = readSite(p.replace('_gh_website/', ''));
+test('RENAME-SITE-01: 官网真源与产物都不再指向旧域', (t) => {
+  // 官网是另一个仓库，不在 CI checkout 里。本地存在时必须验；CI 里跳过，
+  // 跳过条件由"该仓库是否 checkout"这个结构事实决定，不是采样时刻的状态。
+  if (!hasSite) {
+    t.diagnostic && t.diagnostic('官网仓库不在本环境，跳过；官网发布另有人工 md5 核验');
+    return;
+  }
+  for (const p of ['tools/_mk_v11.py', 'index.html']) {
+    const s = readSite(p);
     assert.doesNotMatch(s, /https:\/\/bj\.xuyinji\.com\.cn/);
     assert.match(s, /\/write/);
   }
 });
 
-test('RENAME-SITE-02: 官网不再往 App 的桌宠键写值（同源污染）', () => {
-  for (const p of ['_gh_website/tools/_mk_v11.py', '_gh_website/index.html']) {
-    assert.doesNotMatch(readSite(p.replace('_gh_website/', '')), /setItem\('notesync_bj_pet'/);
+test('RENAME-SITE-02: 官网不再往 App 的桌宠键写值（同源污染）', (t) => {
+  if (!hasSite) {
+    t.diagnostic && t.diagnostic('官网仓库不在本环境，跳过');
+    return;
+  }
+  for (const p of ['tools/_mk_v11.py', 'index.html']) {
+    assert.doesNotMatch(readSite(p), /setItem\('notesync_bj_pet'/);
   }
 });
