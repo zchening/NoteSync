@@ -214,7 +214,7 @@ export function buildEggLayer(host: HTMLElement, store: EggStore, h: EggHost): E
       const note = COPY.eggMissing(id);
       // eslint-disable-next-line no-console
       console.warn('[notesync] 彩蛋未实现：' + key, note);
-      history.pushState({}, '', '/');
+      history.pushState({}, '', '/write');
       return false;
     }
     if (defs[key]) markDiscovered(store, key, true);

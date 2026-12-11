@@ -54,12 +54,11 @@ test('PWA-01 manifest 必须齐：文件 + link + 图标（老项目 index.html:
   assert.ok(existsSync(mf), 'manifest.json 不存在 ⇒ 浏览器不认为这是可安装应用（用户报障第 12 条）');
   const j = JSON.parse(readFileSync(mf, 'utf8'));
   assert.equal(j.display, 'standalone', '必须是 standalone（装完才有"像 App 一样"的窗口形态）');
-  // 🔴 v1.13.0：原断言写死 'NoteSync'（抄老项目 manifest.json 的字面值），
-  //   但 v1.12.0 用户拍板把应用名统一改成 **NoteSyncX**（桌面图标与通知栏同名才分得开，
-  //   两版 App 同机共存）。产品口径以拍板为准 ⇒ 判据跟着改，不改实现。
-  //   ⚠️ 别把它改回 'NoteSync' —— 那会让"改回旧名"这条回归永远测不出来。
-  assert.equal(j.name, 'NoteSyncX', 'v1.12.0 起 manifest name 必须是 NoteSyncX（与 strings.xml / capacitor.config.json 同名）');
-  assert.equal(j.short_name, 'NoteSyncX', 'short_name 同样必须是 NoteSyncX（加桌面后图标下的名字）');
+  // 🔴 2026-12-11 命名统一：老项目归档、X 失去区分作用，产品名收回 NoteSync。
+  //   与 strings.xml / capacitor.config.json / 关于页同一口径。
+  assert.equal(j.name, 'NoteSync', 'manifest name 必须是 NoteSync（与 strings.xml / capacitor.config.json 同名）');
+  assert.equal(j.short_name, 'NoteSync', 'short_name 同样必须是 NoteSync（加桌面后图标下的名字）');
+  assert.equal(j.start_url, '/write', '桌面图标必须打开 App 首屏，不是官网根');
   assert.equal(j.theme_color, '#FBFBF8', '主题色是老项目的浅色底，不是随手挑的');
   assert.equal(j.background_color, '#FBFBF8');
   assert.ok(Array.isArray(j.icons) && j.icons.length >= 2, '至少两枚图标（192 + 512）');

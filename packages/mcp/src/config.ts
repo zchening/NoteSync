@@ -6,7 +6,7 @@
  *   command/args/env 起进程 —— 配置文件和命令行参数在那种启动方式下根本到不了。
  *   做成"读配置文件"只会让人以为配了就能生效。
  *
- * 🔴🔴 BJ_BASE 的默认值**不能**写成 https://bj.xuyinji.com.cn 然后"顺带"复用
+ * 🔴🔴 BJ_BASE 的默认值**不能**写成老项目域名然后"顺带"复用
  *   老项目的 CACHE_DIR：老项目的注册表与索引里存着老笔记的**真名**，
  *   新项目读它就等于"新项目能看到老项目的笔记清单"—— 这正是必须彻底独立的东西。
  *   所以缓存目录另起一个根，且不共用。
@@ -47,7 +47,7 @@ export function isValidId(name: string): boolean {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
-  const base = (env.BJ_BASE || 'https://bj.xuyinji.com.cn').replace(/\/+$/, '');
+  const base = (env.BJ_BASE || 'https://notesync.xuyinji.com.cn').replace(/\/+$/, '');
   const rawCache = env.BJ_CACHE_DIR || path.join(os.homedir(), '.notesync-bj-mcp');
   // 🔴 兜底：万一有人把 BJCACHE_DIR 指到老项目根上，宁可报错也不要读。
   //   症状会是"新项目的MCP 报列出老笔记的名字"，症状离原因很远。

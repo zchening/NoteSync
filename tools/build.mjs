@@ -217,7 +217,7 @@ function indexHtml(version, date, sha) {
 <link rel="icon" href="/favicon.svg?v=7.9.0" type="image/svg+xml">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="NoteSyncX">
+<meta name="apple-mobile-web-app-title" content="NoteSync">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>NoteSync</title>
 <!-- 🔴🔴 首屏 critical CSS：外链 app.css 没生效时，**只靠 class 藏着的 DOM 会整片裸奔**

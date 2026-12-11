@@ -48,8 +48,10 @@ const CACHE = `notesync-bj-${VER}`;
  *   缓存头兜底。判据＝老项目 ASSETS 的六项，逐项对得上。
  */
 const SHELL = [
-  './',
-  './index.html',
+  // 🔴 官网占 `/`、App 首屏占 `/write`：预缓存必须只含 App 资源。
+  //   以前缓存 './' 与 './index.html' 会把官网 HTML 塞进 App 的外壳缓存槽，
+  //   离线打开 App 反而拿到官网。改成 './write'（服务端 SPA 回退给 App 壳）。
+  './write',
   './app.js',
   // 🔴 样式外链（v3.0.21 起 CSS 从 index.html 内联改为 www/app.css）：
   //   不进安装期预缓存 ⇒ 发版后**首次**离线打开是**无样式**的页面
@@ -110,7 +112,7 @@ self.addEventListener('notificationclick', (event) => {
       for (const c of list) {
         if (c.focus) return c.focus();
       }
-      return self.clients.openWindow('/');
+      return self.clients.openWindow('/write');
     }),
   );
 });

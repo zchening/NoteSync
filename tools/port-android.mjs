@@ -16,8 +16,8 @@
  *   业务架构（真源/加密/同步/UI）仍全部重做，一个字节没抄。
  *
  * 🔴 三处必须改的语义（不能纯替换包名）：
- *   1. 域名白名单：note/biji.xuyinji.com.cn → bj.xuyinji.com.cn
- *   2. 默认冷启 URL：biji 根页 → bj 根页
+ *   1. 域名白名单：note/biji.xuyinji.com.cn → notesync.xuyinji.com.cn
+ *   2. 默认冷启 URL：biji 根页 → notesync 的 /write 首屏
  *   3. ML Kit 扫码：老项目走 @capacitor-mlkit/barcode-scanning 原生插件，
  *      新项目**不引**该依赖（少一个 8MB+ 的 AAR、少一份 Play 服务依赖）——
  *      WebView 的 getUserMedia + jsQR 已覆盖扫码。移植时删掉相关注册。
@@ -36,7 +36,7 @@ const CHECK_ONLY = process.argv.includes('--check-only');
 
 /** 老项目包名 → 新项目包名 */
 const PKG_OLD = 'cn.xuyinji.notesync';
-const PKG_NEW = 'cn.xuyinji.bj';
+const PKG_NEW = 'cn.com.xuyinji.notesync';
 
 const log = (...a) => console.log(...a);
 let copied = 0;
@@ -70,8 +70,8 @@ function substitute(text) {
   let out = text;
   const before = out;
   out = out.split(PKG_OLD).join(PKG_NEW);
-  out = out.split('note.xuyinji.com.cn').join('bj.xuyinji.com.cn');
-  out = out.split('biji.xuyinji.com.cn').join('bj.xuyinji.com.cn');
+  out = out.split('note.xuyinji.com.cn').join('notesync.xuyinji.com.cn');
+  out = out.split('biji.xuyinji.com.cn').join('notesync.xuyinji.com.cn');
   if (out !== before) replaced++;
   return out;
 }
@@ -81,9 +81,9 @@ function substitute(text) {
  *
  * 本脚本只做两件事：搬文件 + 替换包名/域名。而下列改动是**移植之后手工加的**，
  * 脚本无论重跑多少次都产不出来：
- *   · strings.xml 的 app_name 改成 "NoteSyncX"（v1.12.0 用户拍板，原为 "NoteSync BJ"；
+ *   · strings.xml 的 app_name 统一为 "NoteSync"（原为 "NoteSync BJ"；
  *     不替换包名/域名就改不到）
- *   · RemPlugin 的 NOTIF_CHANNEL_NAME 改 "NoteSyncX 提醒"
+ *   · RemPlugin 的 NOTIF_CHANNEL_NAME 统一为 "NoteSync 提醒"
  *   · MainActivity 的单域条件（老项目是双域，替换后会变成重复条件）
  *   · 各文件顶部的"为什么这么写"注释
  * 而这三个文件都在 **force 覆盖清单**里（不force 就撞上 Capacitor 骨架同名文件）。
@@ -101,9 +101,9 @@ const HAND_EDITED = [
 ];
 /** 这些标记代表"这个文件已经被手工改过"，由脚本自己写下的印章。 */
 const HAND_EDIT_STAMPS = {
-  'app/src/main/res/values/strings.xml': '<string name="app_name">NoteSyncX</string>',
+  'app/src/main/res/values/strings.xml': '<string name="app_name">NoteSync</string>',
   'app/src/main/java/cn/xuyinji/bj/MainActivity.java': '// \u{1F534} 溯源：本文件与其余',
-  'app/src/main/java/cn/xuyinji/bj/rem/RemPlugin.kt': 'NOTIF_CHANNEL_NAME = "NoteSyncX 提醒"',
+  'app/src/main/java/cn/xuyinji/bj/rem/RemPlugin.kt': 'NOTIF_CHANNEL_NAME = "NoteSync 提醒"',
 };
 
 function checkHandEdited() {

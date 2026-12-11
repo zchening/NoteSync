@@ -44,7 +44,7 @@
             </intent-filter>
 
             <!--
-              App Links：点 bj.xuyinji.com.cn 的链接直达 App。
+              App Links：点 notesync.xuyinji.com.cn 的链接直达 App。
               🔴 autoVerify 只有在服务器上放了 /.well-known/assetlinks.json
                 （含本 App 签名证书 SHA-256 指纹）时才会真正生效；
                 没放的话系统只是"询问"用户，不算直达。这是部署项，不是代码项。
@@ -54,7 +54,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="bj.xuyinji.com.cn" />
+                <data android:scheme="https" android:host="notesync.xuyinji.com.cn" />
             </intent-filter>
 
         </activity>

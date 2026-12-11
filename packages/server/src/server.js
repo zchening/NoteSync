@@ -1086,7 +1086,7 @@ async function route(req, res) {
   /* ---------- APK 直下（v9.3.2 同款，逻辑照搬老项目 server.js:685-728） ----------
    *
    * 🔴 为什么必须有本路由：bj 的 App 是 Capacitor 壳，`capacitor.config.json` 的
-   *   `server.url` 指向 https://bj.xuyinji.com.cn —— 壳加载**线上站**，网页体验随
+   *   `server.url` 指向 https://notesync.xuyinji.com.cn/write —— 壳加载**线上站**，网页体验随
    *   www/ 部署即时生效（这正是"体验素材与老版本一致"的前提）。但壳自身的
    *   在线升级（OTA）要去哪儿下 APK？原生 downloadApk 只校验 https 不锁域名，
    *   所以由本路由直出 /dl/*.apk，无需改 Caddy、无需重编壳。
@@ -1196,15 +1196,15 @@ const CSP = [
   "connect-src 'self' https:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
-  // 🔴 v3.4.0：`'none'` → `'self' https://ns.xuyinji.com.cn`
-  //   官网 https://ns.xuyinji.com.cn 的首屏是**活体演示**：同域路径 /demo/ 由 Caddy
-  //   反代到本服务（8090），父页要 contentDocument 读写它（自动填口令、判正文揭纱、
-  //   手机端锁只读）。`'none'` 会把这条同源 iframe 直接挡死 —— 浏览器按**文档 URL**
-  //   算 origin，反代后 URL 就是 ns 域，所以 `'self'` 已能覆盖；ns 域再显式列一遍，
+  // 🔴 v3.4.0：`'none'` → `'self' https://notesync.xuyinji.com.cn`
+  //   官网首屏是**活体演示**：同域路径 /demo 由 Caddy 反代到本服务（8090），
+  //   父页要 contentDocument 读写它（自动填口令、判正文揭纱、手机端锁只读）。
+  //   `'none'` 会把这条同源 iframe 直接挡死 —— 浏览器按**文档 URL** 算 origin，
+  //   反代后 URL 就是 notesync 域，所以 `'self'` 已能覆盖；新域再显式列一遍，
   //   是为了让"谁能嵌"这件事在配置里看得见（而不是靠"反代后恰好同源"这个隐含前提）。
-  //   ⚠️ 这是**限定到我们自己的两个域**，不是 `*`：第三方站点仍然嵌不了。
-  //   判据：e2e-live 抓真域名响应头断言含 ns 域 + 反代后 iframe 能读到 contentDocument。
-  "frame-ancestors 'self' https://ns.xuyinji.com.cn",
+  //   ⚠️ 这是**限定到我们自己的域**，不是 `*`：第三方站点仍然嵌不了。
+  //   判据：e2e-live 抓真域名响应头断言含新域 + 反代后 iframe 能读到 contentDocument。
+  "frame-ancestors 'self' https://notesync.xuyinji.com.cn",
   "base-uri 'none'",
   "object-src 'none'",
 ].join('; ');

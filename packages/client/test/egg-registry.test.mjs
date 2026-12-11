@@ -280,8 +280,8 @@ test('EGG-18 🔴🔴 门牌直达与退出后重画落地页（e2e 抓到的两
   assert.match(closed.slice(0, 500), /currentPage !== 'egg'/, 'onGameClosed 未按页面态守卫');
   assert.match(
     closed.slice(0, 700),
-    /history\.replaceState\(\{\}, '', '\/'\)/,
-    '退出后必须把地址栏从 /snake 拉回 /（否则一刷新又被弹回游戏）',
+    /history\.replaceState\(\{\}, '', '\/' \+ HOME_PATH\)/,
+    '退出后必须把地址栏从 /snake 拉回 /write 首屏（否则一刷新又被弹回游戏）',
   );
 
   // close() 必须在历史还原**之后**才回调，且只在真的开着一局时回调

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <!--
-      🔴 v1.12.0（用户拍板）：app_name 从 "NoteSync BJ" 改为 "NoteSyncX"。
+      🔴 命名统一（2026-12-11）：app_name 从 "NoteSyncX" 改回 "NoteSync"。
          原意是让两个 App 同机共存时能分辨，X 后缀同样做到了这一点
          （桌面、任务切换器、通知渠道名三处都用这个名字）。
 
@@ -17,10 +17,10 @@
            ③ rem/RemPlugin.kt 的 NOTIF_CHANNEL_NAME（通知渠道名）
            ④ www/manifest.json 的 name + short_name（加桌面后的名字）
     -->
-    <string name="app_name">NoteSyncX</string>
-    <string name="title_activity_main">NoteSyncX</string>
-    <string name="package_name">cn.xuyinji.bj</string>
-    <string name="custom_url_scheme">cn.xuyinji.bj</string>
+    <string name="app_name">NoteSync</string>
+    <string name="title_activity_main">NoteSync</string>
+    <string name="package_name">cn.com.xuyinji.notesync</string>
+    <string name="custom_url_scheme">cn.com.xuyinji.notesync</string>
     <string name="offline_message">网络连接失败，无法加载笔记</string>
     <string name="offline_retry">重试</string>
     <!-- 启动页 A2 幕布 slogan（与网页首页 landing .sub 同口径，改词两处同改） -->

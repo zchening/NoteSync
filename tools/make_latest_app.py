@@ -30,7 +30,7 @@ import re
 import subprocess
 import sys
 
-REPO = "zchening/note"
+REPO = "zchening/NoteSync"
 
 # 仓库根（本脚本在 tools/ 下）与要点目录
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

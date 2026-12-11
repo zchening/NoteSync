@@ -31,7 +31,8 @@ const WK_MAX = 128; // 32 字节 base64url=43 字符，留双侧余量（老项�
 
 /** 门牌保留名：新建（服务器无此档）时才挡，存量笔记仍可正常读写，不毁用户数据。
  *  与老项目 server.js:248 同清单。 */
-export const RESERVED_IDS = new Set(['mirror', 'snake', 'dragon', 'brick', 'satoshi', 'bitcoin', 'tank', 'spacex', 'tesla', 'pet']);
+// 🔴 'write' = App 首屏路径；放行会让它与 /write 抢同一个 URL。实测 data/notes/write.json 不存在。
+export const RESERVED_IDS = new Set(['mirror', 'snake', 'dragon', 'brick', 'satoshi', 'bitcoin', 'tank', 'spacex', 'tesla', 'pet', 'write']);
 
 /* ------------------------------------------------------------------ *
  * 档位

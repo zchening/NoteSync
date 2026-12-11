@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * NoteSync(bj) MCP server —— 让 AI 直接读写 bj.xuyinji.com.cn 上的加密笔记。
+ * NoteSync MCP server —— 让 AI 直接读写 notesync.xuyinji.com.cn 上的加密笔记。
  *
  * 🔴 与老项目 MCP 的关系：**协议层沿用，实现层全部重做**。
  *   沿用的：stdio 手写 JSON-RPC、零第三方依赖、协议版本 2024-11-05、

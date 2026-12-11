@@ -1,4 +1,4 @@
-# NoteSyncX
+# NoteSync
 
 > 只有你能看的加密便签：电脑、手机打开同一个网址、输入同一个口令，之后打字、贴图、设提醒，几秒自动同步。服务器上只有乱码，开发者也看不到内容。
 
@@ -7,9 +7,9 @@
 ![PWA](https://img.shields.io/badge/形态-PWA%2FAPK-orange)
 ![零知识](https://img.shields.io/badge/服务端-零知识-success)
 
-线上：`https://bj.xuyinji.com.cn` ｜ App 包名 `cn.xuyinji.bj` ｜ 仓库 `zchening/note`
+官网：`https://notesync.xuyinji.com.cn/` ｜ 在线使用：`https://notesync.xuyinji.com.cn/write` ｜ App 包名 `cn.com.xuyinji.notesync` ｜ 仓库 `zchening/NoteSync`
 
-NoteSyncX 是 NoteSync 的重写版。它和老项目完全隔离：域名、端口、数据目录、密钥存储、笔记文件都不共用。
+NoteSync 是端到端加密笔记；本仓库是重写版。它和老项目完全隔离：域名、端口、数据目录、密钥存储、笔记文件都不共用。
 
 ---
 
@@ -25,7 +25,7 @@ NoteSyncX 是 NoteSync 的重写版。它和老项目完全隔离：域名、端
 
 ### 三步开始
 
-1. 电脑打开 `https://bj.xuyinji.com.cn/你的笔记名`，`你的笔记名` 随便写英文或数字。第一次打开会让你设一个口令。
+1. 电脑打开 `https://notesync.xuyinji.com.cn/write`，输入笔记名（英文或数字）。第一次打开会让你设一个口令。
 2. 手机打开同一个网址，输入同一个口令。或者在已解锁的设备上点右上角二维码，新设备扫一下即可。
 3. 两边随便写。文字、图片、提醒都会自动同步。
 
@@ -92,7 +92,7 @@ location.replace(location.origin + location.pathname);
 
 ### 一句话架构
 
-把「模型 JSON」当唯一真源，HTML 只是渲染产物。老项目把 contenteditable 的 DOM 当真源，同一份内容有 N 种 HTML 写法，靠补丁互相兜；NoteSyncX 用 canonical 把表示压成一种，从根上消掉一类长期 bug。
+把「模型 JSON」当唯一真源，HTML 只是渲染产物。老项目把 contenteditable 的 DOM 当真源，同一份内容有 N 种 HTML 写法，靠补丁互相兜；NoteSync 用 canonical 把表示压成一种，从根上消掉一类长期 bug。
 
 | 层 | 位置 | 职责 | 运行时依赖 |
 |---|---|---|---|

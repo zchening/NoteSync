@@ -224,7 +224,7 @@ test('EGG-E 彩蛋层全链路', async (t) => {
     // 🔴🔴 这条判据抓到过一个真缺陷：门牌路径进游戏退出后整页空白
     //   （落地页从未被渲染，currentPage 停在 egg 没人重画）。
     //   修法：shell.close() 在历史还原后回调 ShellHooks.onClosed，
-    //   由 main.ts 重画落地页并把地址栏拉回 '/'。
+    //   由 main.ts 重画落地页并把地址栏拉回 '/write' 首屏。
     const page = await browser.newPage();
     try {
       await page.goto(h.baseUrl() + 'snake');
@@ -237,7 +237,7 @@ test('EGG-E 彩蛋层全链路', async (t) => {
       assert.equal(await page.evaluate(() => window.__NOTESYNC_PAGE__()), 'landing');
       // 地址栏不该停在 /snake（留着就是"一刷新又被弹回游戏"的幽灵状态）
       const path = await page.evaluate(() => location.pathname);
-      assert.equal(path, '/', `退出后地址栏应回 /，实得 ${path}`);
+      assert.equal(path, '/write', `退出后地址栏应回 /write 首屏，实得 ${path}`);
     } finally {
       await page.close();
     }

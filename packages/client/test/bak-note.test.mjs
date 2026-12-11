@@ -62,7 +62,7 @@ import { buildFavBackupCode, FAV_BACKUP_PREFIX } from '../src/migrate/fav-backup
 import { buildPairLink, parsePairLink } from '../src/scan/pair-link.ts';
 
 const PASS = 'correct horse battery staple';
-const ORIGIN = 'https://bj.xuyinji.com.cn';
+const ORIGIN = 'https://notesync.xuyinji.com.cn';
 
 /** 16 字节 salt 的合法 base64 形状（24 字符含 ==）。 */
 const SALT_A = 'AAAAAAAAAAAAAAAAAAAAAA==';

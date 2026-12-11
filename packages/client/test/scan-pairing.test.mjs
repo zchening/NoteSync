@@ -38,7 +38,7 @@ import { scaleFor, largeTargetPx } from '../src/scan/qr-draw.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const STATIC = resolve(HERE, '..', 'static');
-const ORIGIN = 'https://bj.xuyinji.com.cn';
+const ORIGIN = 'https://notesync.xuyinji.com.cn';
 
 /* ────────────────────────── 配对链接 ────────────────────────── */
 
@@ -105,7 +105,7 @@ test('PAIR-06 只信同源，异域一律 not-pair（不做开放重定向）', 
   assert.equal(got.ok === false && got.reason, 'not-pair');
 
   // 端口不同也不同源
-  const port = 'https://bj.xuyinji.com.cn:8443/doc#p=' + b64UrlEncode('pw');
+  const port = 'https://notesync.xuyinji.com.cn:8443/doc#p=' + b64UrlEncode('pw');
   assert.equal(parsePairLink(port, ORIGIN).ok, false);
 });
 

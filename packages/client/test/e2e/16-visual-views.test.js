@@ -90,7 +90,7 @@ const fontEq = (computed, token) => fontKey(computed) === fontKey(token);
 /** 开菜单。 */
 const openMenu = (page) => withTimeout(page.click('#menuBtn'), 5_000, '点菜单键');
 
-/** 打开关于页（走真实路径：底栏菜单 → 关于 NoteSyncX）。 */
+/** 打开关于页（走真实路径：底栏菜单 → 关于 NoteSync）。 */
 async function openAbout(page) {
   await openMenu(page);
   await page.waitForSelector('#menuAbout', { timeout: 10_000 });
@@ -2621,7 +2621,7 @@ test('VVW-26 🔴🔴🔴 触屏：菜单三条关闭路径 + 修改口令取消
     await page.waitForTimeout(150);
     await assertNoKeyboard(page, '菜单点空白关闭后');
 
-    // ② 菜单 → 关于 NoteSyncX → × 关闭
+    // ② 菜单 → 关于 NoteSync → × 关闭
     await page.tap('#menuBtn');
     await withTimeout(page.waitForSelector('#menuAbout', { timeout: 10_000 }), 12_000, '等菜单(二次)');
     await page.tap('#menuAbout');
@@ -2639,7 +2639,7 @@ test('VVW-26 🔴🔴🔴 触屏：菜单三条关闭路径 + 修改口令取消
       6000, '关于页应关闭',
     );
     await page.waitForTimeout(150);
-    await assertNoKeyboard(page, '关于 NoteSyncX 关闭后');
+    await assertNoKeyboard(page, '关于 NoteSync 关闭后');
 
     // ③ 菜单 → 修改口令 → 取消关闭
     await page.tap('#menuBtn');

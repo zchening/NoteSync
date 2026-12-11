@@ -1,8 +1,8 @@
 {
-  "name": "NoteSyncX",
-  "short_name": "NoteSyncX",
+  "name": "NoteSync",
+  "short_name": "NoteSync",
   "description": "端到端加密的便签同步工具",
-  "start_url": "/",
+  "start_url": "/write",
   "display": "standalone",
   "background_color": "#FBFBF8",
   "theme_color": "#FBFBF8",

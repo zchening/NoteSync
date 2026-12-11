@@ -1,6 +1,6 @@
 {
-  "appId": "cn.xuyinji.bj",
-  "appName": "NoteSyncX",
+  "appId": "cn.com.xuyinji.notesync",
+  "appName": "NoteSync",
   "webDir": "www",
   "loggingEnabled": false,
   "android": {
@@ -9,7 +9,7 @@
     "webContentsDebuggingEnabled": false
   },
   "server": {
-    "url": "https://bj.xuyinji.com.cn",
+    "url": "https://notesync.xuyinji.com.cn/write",
     "androidScheme": "https"
   }
 }

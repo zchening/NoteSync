@@ -301,14 +301,14 @@ public class MainActivity extends BridgeActivity {
                 // 页面照常打开，JS 照常跑（localStorage origin 不变），离线阅读生效。
                 // 热更新不受影响：联网时永远先拿线上最新版。
                 // v8.1.0 同源白名单：主文档缓存链路只许 App 自己的域走。
-                //   新项目单域 bj.xuyinji.com.cn（老项目是 note/biji 双域同库，故移植时两条会变两条重复）。
+                //   新项目单域 notesync.xuyinji.com.cn（老项目是 note/biji 双域同库，故移植时两条会变两条重复）。
                 // 无白名单时「应用内打开外站」的整页 GET 也会被 fetchMainDoc+saveMainDoc 当笔记主页缓存——
                 // 断网启动兜底页变成外站 HTML（离线 P0 级污染）。外站请求落 super 正常加载。
-                // 🔴 新项目只有单域 bj.xuyinji.com.cn。移植后原双域条件会变成
-                //   "bj".equals(h) || "bj".equals(h) —— 重复条件恒等价于单条，
+                // 🔴 新项目只有单域 notesync.xuyinji.com.cn。移植后原双域条件会变成
+                //   两条重复条件 —— 重复条件恒等价于单条，
                 //   编译得过、行为也对，但它是"这里本该只有一条"的证据，留着必被后人当双域看。
                 String host = request.getUrl().getHost();
-                boolean appHost = "bj.xuyinji.com.cn".equals(host);
+                boolean appHost = "notesync.xuyinji.com.cn".equals(host);
                 if (appHost && request.isForMainFrame() && "GET".equalsIgnoreCase(request.getMethod())) {
                     interceptCount++;
                     // v10.1.0 A：主文档本地优先，治「装完第一次打开必等公网」+「点笔记再等一次公网」。
@@ -464,7 +464,7 @@ public class MainActivity extends BridgeActivity {
                 try {
                     String cur = wvBoot.getUrl();
                     wvBoot.stopLoading();
-                    wvBoot.loadUrl(cur != null && cur.startsWith("http") ? cur : "https://bj.xuyinji.com.cn/");
+                    wvBoot.loadUrl(cur != null && cur.startsWith("http") ? cur : "https://notesync.xuyinji.com.cn/write");
                 } catch (Throwable ignored) { }
             }
         }, 6000);
@@ -482,7 +482,10 @@ public class MainActivity extends BridgeActivity {
             if (nid != null && nid.matches("[A-Za-z0-9_-]{1,64}") && bridge != null && bridge.getWebView() != null) {
                 String base = bridge.getAppUrl();
                 if (base != null && base.length() > 0 && !base.endsWith("/")) {
-                    final String target = base + "/" + nid;
+                    // server.url 带 /write 路径；笔记链接必须落在 origin 根，否则会被
+                    // noteNameFromPath() 解析成 "write" 而打开错页。只取 scheme + authority。
+                    final android.net.Uri bootUri = android.net.Uri.parse(base);
+                    final String target = bootUri.getScheme() + "://" + bootUri.getAuthority() + "/" + nid;
                     android.util.Log.d("NoteSync", "cold-start notify click -> direct load: " + target);
                     bridge.getWebView().post(() -> {
                         if (bridge.getWebView() != null) bridge.getWebView().loadUrl(target);
@@ -491,7 +494,7 @@ public class MainActivity extends BridgeActivity {
             }
         }
 
-        // App Links：assetlinks 校验通过后点 bj 域链接直达 APK —— intent 里的 URL
+        // App Links：assetlinks 校验通过后点新域链接直达 APK —— intent 里的 URL
         // 必须转发给 WebView，否则「开了 App 却落错页」（根页/上次笔记）。冷启沿用防竞速范式
         // post 直载目标；热启（singleTop）走 onNewIntent。只认本域 https，其余不转发（钓鱼链接不进 App）。
         // 闸R1-P1（移植保留）：转发前 origin 归一到 App 自身域（server.url=bj）——
@@ -522,14 +525,14 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    /** 仅收 bj.xuyinji.com.cn 的 https ACTION_VIEW 链接（App Links 直达）。
+    /** 仅收 notesync.xuyinji.com.cn 的 https ACTION_VIEW 链接（App Links 直达）。
      *  🔴 新项目单域，不收老项目的 note 域链接 —— 那是另一个 App 的事，
      *     收下会互相抢流量、且 assetlinks 不匹配导致系统直接不验证。 */
     private boolean isAppLink(Intent it) {
         if (it == null || !Intent.ACTION_VIEW.equals(it.getAction())) return false;
         android.net.Uri u = it.getData();
         if (u == null || !"https".equals(u.getScheme())) return false;
-        return "bj.xuyinji.com.cn".equals(u.getHost());
+        return "notesync.xuyinji.com.cn".equals(u.getHost());
     }
 
     /** v10.1.0 B（原 v5.57 didCacheBootstrapReload）：掐掉绕过拦截器的首载、重走拦截器，进程内只跑一次

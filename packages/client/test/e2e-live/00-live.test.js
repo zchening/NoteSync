@@ -1,5 +1,5 @@
 /**
- * 线上真域名端到端验收 —— 打 https://bj.xuyinji.com.cn（生产实例）
+ * 线上真域名端到端验收 —— 打 https://notesync.xuyinji.com.cn（生产实例）
  *
  * 🔴🔴 为什么必须单独有一套打真域名的用例（不能拿本地 e2e 顶替）：
  *   本地 e2e 用的是**内存版 API**（harness.mjs 自己实现端点，/api/stream/* 直接 204）。
@@ -66,7 +66,7 @@ import { parseLatest } from '../../src/update/ota.ts';
 //   不手写第二份 —— 手写的话一旦服务端/客户端改了域分离串，这里会静默 403。
 import { deriveWriteKey } from '../../src/sync/write-key.ts';
 
-const BASE = process.env.BJ_LIVE_BASE || 'https://bj.xuyinji.com.cn';
+const BASE = process.env.BJ_LIVE_BASE || 'https://notesync.xuyinji.com.cn';
 /** 真机上只动自己这一篇，名字带时间戳避免与用户数据撞 */
 const NOTE = 'live' + Date.now().toString(36).slice(-6);
 const PASS = 'live-pass-' + Math.random().toString(36).slice(2, 10);
@@ -436,7 +436,7 @@ async function s06() {
  *   父测试不 resolve ⇒ after 不会触发 ⇒ 漏跑在结构上不再可能。
  *   `--test-concurrency=1` 挡不住这个：它只管文件间并发。
  */
-test('LIVE 线上真域名验收（bj.xuyinji.com.cn，6 步串行）', async (t) => {
+test('LIVE 线上真域名验收（notesync.xuyinji.com.cn，6 步串行）', async (t) => {
   await t.test('LIVE-01 线上站点：TLS + 首页 + 静态资源 + CSP 头', s01);
   await t.test('LIVE-02 服务端契约：读不存在返回 200 空体（不是 404）', s02);
   await t.test('LIVE-03 端到端：解锁 → 写 → 落库 → 读回 → 服务端只见密文', s03);

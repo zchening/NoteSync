@@ -149,12 +149,12 @@ export const COPY = {
   menuThemeLight: '日间模式',
   menuPass: '修改口令',
   menuLock: '退出锁定',
-  // 🔴 v3.1.1（用户拍板）：菜单与关于页标题用**完整产品名 NoteSyncX**，
+  // 🔴 命名统一（2026-12-11）：菜单与关于页标题用产品名 NoteSync，
   //   与 APK 壳应用名（strings.xml app_name）/ manifest name 同一口径。
-  menuAbout: '关于 NoteSyncX',
+  menuAbout: '关于 NoteSync',
 
   /* 关于页 */
-  aboutTitle: '关于 NoteSyncX',
+  aboutTitle: '关于 NoteSync',
   close: '关闭',
   aboutWeb: '网页',
   /** App 版本行的键；整行仅在 App 壳内显示 */

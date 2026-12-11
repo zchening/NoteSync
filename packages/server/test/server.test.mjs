@@ -548,7 +548,7 @@ test('DL-10 /dl 前缀的"非法 APK 名"不得被 SPA 回落吞成 HTML', async
 test('DL-11 有 latest_app.json 时 /api/latest 指向不可变版本副本（不许指 latest.apk）', async () => {
   const meta = {
     assets: [{
-      browser_download_url: 'https://bj.xuyinji.com.cn/dl/v1.11.0.apk',
+      browser_download_url: 'https://notesync.xuyinji.com.cn/dl/v1.11.0.apk',
       name: 'app-release.apk',
       size: APK_SIZE,
     }],

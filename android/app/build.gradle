@@ -7,7 +7,7 @@ android {
     namespace "cn.xuyinji.bj"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "cn.xuyinji.bj"
+        applicationId "cn.com.xuyinji.notesync"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

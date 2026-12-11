@@ -5,7 +5,7 @@
 
 ## 这个项目是什么
 
-端到端加密的 PWA 笔记应用（`bj.xuyinji.com.cn`），从零重写，目标是与老项目
+端到端加密的 PWA 笔记应用（`notesync.xuyinji.com.cn`），从零重写，目标是与老项目
 `D:\Users\zchen\Documents\TraeProject\notesync\index.html`（12400 行单文件，**明文中文**）
 像素级 + 行为级一致。**老项目是唯一权威参照物。**
 
@@ -62,13 +62,13 @@ cd D:/Users/zchen/Documents/WorkBuddyProject/NoteSync
 
 APK 不在本机出，全部由 `.github/workflows/build-apk.yml` 完成。手打 `gradlew assembleRelease` 只在本地调试时用，**发版一律走 CI**，否则本地签名/版本号/OTA 元数据三者容易不一致。
 
-- **触发**：`git tag vX.Y.Z && git push origin <tag>`（tag 推送）；或 `gh workflow run build-apk.yml -R zchening/note`（手动，版本号取 `package.json`）。
+- **触发**：`git tag vX.Y.Z && git push origin <tag>`（tag 推送）；或 `gh workflow run build-apk.yml -R zchening/NoteSync`（手动，版本号取 `package.json`）。
 - **三作业**：`test`（单测 + e2e 子集〔01 往返/03 同步〕+ 首屏闸 + 三端版本一致性，不绿不出包） → `build`（JDK21 + 签名出 `app-release.apk`） → `deploy`（腾讯云 OTA + GitHub Releases）。
 - **两发布目标同进同退**：`deploy` 作业先上传腾讯云并线上校验通过，最后才发 GitHub Release —— 两处不会一处新一处旧。
 - 🔴 **版本号唯一真源 = `package.json`**：tag 名 / APK `versionName` / OTA `tag_name` / Release 名全部从它派生；`build.mjs` 删静态资源必须同步删 `STATIC_REQUIRED` 清单，否则 CI 的 build 直接 `exit 1`（v1.13.1 曾因此红过一次）。
 - 🔴 **发版前必须写 `releases/<tag>.md`**（第三个同步点，漏了 CI 直接红）：App「检查更新」弹窗里那几行更新要点**只**来自这份文件（经 `latest_app.json` 的 `summary`），它同时是 GitHub Release 页正文。上限 **4 条 / 每条 24 字**、项目符号只能 `-`、不许出现链接或 `compare/` 行。规则权威在 `tools/release-notes.mjs`，CI `test` 作业跑 `tools/check-release-notes.mjs`，`push_bj_apk.py` 里还有一道硬失败（它可能被单独手动调用）。格式见 `releases/README.md`。
 - 🔴 **覆盖安装只判 `versionCode`（不判 versionName）**：加权公式 `major*10000+minor*100+patch` 在 `build-apk.yml`，**禁改回去点拼接**——位数变化时倒退（1.13.1→1131、2.0.0→**200**）被 Android 拒装（v2.0.0 实锤）。
-- 产物落点（线上已校验）：腾讯云 `https://bj.xuyinji.com.cn/dl/vX.Y.Z.apk` + `/api/latest` 指向它；GitHub Releases 同版本附 `NoteSyncX-vX.Y.Z.apk`。手机点「检查更新」走 `/api/latest`。
+- 产物落点（线上已校验）：腾讯云 `https://notesync.xuyinji.com.cn/dl/vX.Y.Z.apk` + `/api/latest` 指向它；GitHub Releases 同版本附 `NoteSync-vX.Y.Z.apk`。手机点「检查更新」走 `/api/latest`。
 - 上传顺序的硬纪律（倒装：两个 APK 先就位、`latest_app.json` 最后落）只在 `tools/push_bj_apk.py` 里有权威，CI 只调它，不另写。
 - 密钥：签名四件套 + SSH 私钥 `BJ_SSH_KEY` 都是 repo secret；改密钥/换部署机要同步改这两处与 `push_bj_apk.py` 的 `HOST`。
 

@@ -118,7 +118,7 @@ test('MJS-01 注释里不得出现会提前闭合注释块的序列', () => {
 test('MJS-02 配置默认值指向新项目，且拒绝复用老项目缓存目录', async () => {
   const { loadConfig, assertId } = await import('../src/config.ts');
   const c = loadConfig({});
-  assert.equal(c.base, 'https://bj.xuyinji.com.cn');
+  assert.equal(c.base, 'https://notesync.xuyinji.com.cn');
   assert.ok(!c.cacheDir.includes('.notesync-mcp'), '不得默认用老项目的缓存根：' + c.cacheDir);
   assert.throws(
     () => loadConfig({ BJ_CACHE_DIR: homedir() + '/.notesync-mcp' }),

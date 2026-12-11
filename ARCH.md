@@ -1,7 +1,7 @@
 # ARCHITECTURE — NoteSync bj (v1.0 定稿)
 
 > 本文件是**冻结的架构决定**。任何与本文件冲突的改动，先改本文件再改代码，并写明理由。
-> 冻结日期：2026-10-05　·　仓库：`zchening/note`　·　域名：`bj.xuyinji.com.cn`
+> 冻结日期：2026-10-05　·　仓库：`zchening/NoteSync`　·　域名：`notesync.xuyinji.com.cn`（2026-12-11 命名统一）
 
 ---
 
@@ -29,11 +29,11 @@ contenteditable 的 DOM 就是真源
 
 | 维度 | 老项目 | 新项目 |
 |---|---|---|
-| 域名 | `biji` / `note` / `ns.xuyinji.com.cn` | `bj.xuyinji.com.cn` |
+| 域名 | `biji` / `note` / `ns.xuyinji.com.cn` | `notesync.xuyinji.com.cn` |
 | 端口 | 8080 | **8090** |
 | 数据目录 | `C:/Services/NoteSync` | `C:/Services/NoteSyncBj` |
-| App 包名 | `cn.xuyinji.notesync` | `cn.xuyinji.bj` |
-| 仓库 | `zchening/NoteSync` | `zchening/note` |
+| App 包名 | `cn.xuyinji.notesync` | `cn.com.xuyinji.notesync` |
+| 仓库 | `zchening/NoteSync-legacy` | `zchening/NoteSync` |
 | localStorage | `notesync_*` | `bj_*`（按新域天然隔离） |
 | MCP | 指向 biji、写 `html` 字段 | 指向 bj、读写模型 JSON |
 

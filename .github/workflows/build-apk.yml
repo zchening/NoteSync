@@ -1,6 +1,6 @@
 name: build-apk
 
-# NoteSync BJ（cn.xuyinji.bj）APK 云构建。本机零 Android 依赖。
+# NoteSync（cn.com.xuyinji.notesync）APK 云构建。本机零 Android 依赖。
 #
 # 🔴 发版铁律：**单测不绿就不出包**。
 #   老项目栽过：CI 只编译签名出包、不跑任何测试，"四层测试闸"全靠本地手动执行，

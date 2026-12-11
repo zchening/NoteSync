@@ -87,6 +87,7 @@ export const RESERVED_ROUTES: ReadonlySet<string> = new Set<string>([
   'www',
   'backup',
   'pet2',
+  'write', // App 首屏：不要被当成笔记名新建空档
 ]);
 
 /** 该名字是否指向彩蛋而非新笔记。 */

@@ -495,6 +495,9 @@ function applyTheme(): void {
 
 /* ---------------- 路由 ---------------- */
 
+/** App 首屏路径：官网占根 `/`，App 从 `/write` 进入。 */
+const HOME_PATH = 'write';
+
 /** 从 pathname 取笔记名（去首尾斜杠、URL 解码、**归一小写**）。取不到返回空串。 */
 function noteNameFromPath(): string {
   const parts = location.pathname.split('/').filter((p) => p !== '');
@@ -502,6 +505,8 @@ function noteNameFromPath(): string {
   // 🔴 noUncheckedIndexedAccess 下 parts[0] 是 string | undefined。
   //   这里显式收窄而不是 ! —— 断言会把"以后改了 filter 条件"变成静默 bug。
   if (first === undefined) return '';
+  // 首屏路径不是笔记名，否则 app 从 /write 启动时会把 "write" 当笔记名去拉一篇空笔记。
+  if (first.toLowerCase() === HOME_PATH) return '';
   try {
     // 🔴 v3.3.5（用户报障）：解析点归一小写（老项目 v10.1.1 同规则，index.html:901）——
     //   服务端 ID_RE 只认小写，手输 /MyNote 这类旁路入口（落地页拦不住）必须在此兜底，
@@ -1262,7 +1267,7 @@ function ensureEggLayer(): EggLayer | undefined {
         //   close() 判定 pathname 没变就不还原 —— 于是留在 /snake 上，
         //   用户一刷新又被弹回游戏。回落地页却留着游戏URL，是最难查的一类"幽灵状态"。
         try {
-          history.replaceState({}, '', '/');
+          history.replaceState({}, '', '/' + HOME_PATH);
         } catch {
           /* file:// 等极端环境没有 history，落地页照常显示 */
         }
@@ -1687,7 +1692,7 @@ function mountEditor(name: string, initialDoc?: Doc): void {
       //   "已跳转"标记 —— 否则 APK 里 route() 的冷启动自动跳转会把用户又弹回
       //   last note（手动输名/扫码/收藏夹进入时那条路径从未设过标记）。
       markJumped();
-      history.pushState({}, '', '/');
+      history.pushState({}, '', '/' + HOME_PATH);
       route();
     },
     onToggleFav: () => {
@@ -5614,7 +5619,7 @@ function showPass(name: string): void {
       // 🔴 v1.13.0（老项目 index.html:10104 逐字同款）：同样打"已跳转"标记，
       //   防 APK 冷启动自动跳转把用户弹回原笔记。
       markJumped();
-      history.pushState({}, '', '/');
+      history.pushState({}, '', '/' + HOME_PATH);
       showLanding();
     },
   });

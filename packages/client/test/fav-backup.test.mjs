@@ -164,7 +164,7 @@ test('BAK-FAV-06 口令错与码被篡改都判失败，且**不返回任何清�
 
 test('BAK-FAV-07 不是收藏备份码就别硬解（别把配对链接/单篇码当它解）', () => {
   assert.equal(readFavBackupEnvelope('nsbak1:xxxx'), null, '单篇换机码不是收藏备份码');
-  assert.equal(readFavBackupEnvelope('https://bj.xuyinji.com.cn/工作#p=abc'), null, '配对链接不是收藏备份码');
+  assert.equal(readFavBackupEnvelope('https://notesync.xuyinji.com.cn/工作#p=abc'), null, '配对链接不是收藏备份码');
   assert.equal(readFavBackupEnvelope(''), null);
   assert.equal(readFavBackupEnvelope('nsfav1:'), null, '空载荷不是码');
 });

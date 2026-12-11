@@ -9,7 +9,7 @@
 #
 # 🔴🔴 协议层照搬老项目 tools/push_latest_apk.py（biji 域那条已跑了十几版的链路），
 #   但**换成 bj 的坐标**。以下是"照搬时必须知道的三处差异"：
-#   ① 下载 URL 域：bj.xuyinji.com.cn/dl/vX.Y.Z.apk（不是 biji）
+#   ① 下载 URL 域：notesync.xuyinji.com.cn/dl/vX.Y.Z.apk（同源）
 #   ② 服务器布局：老项目 APK 落APP_DIR/apk/，bj 的 /dl 路由读 **APP_DIR/deploy/apk/**
 #      （bj 的 /api/latest 本来就指向 deploy/latest_app.json，OTA 元数据与 APK 同放 deploy/ 下）
 #   ③ 不走 GitHub releases：老脚本从 gh api拉元数据；bj 直接本地组 JSON——
@@ -41,7 +41,7 @@ import os, sys, json, re, time, hashlib, subprocess
 HOST = "124.221.92.225"
 USER = "Administrator"
 KEY = os.path.expanduser("~/.ssh/notesync_deploy")
-BASE = "https://bj.xuyinji.com.cn"
+BASE = "https://notesync.xuyinji.com.cn"
 # 🔴 APP_DIR 是 bj server 从__dirname 上溯三层算出的仓库根布局位置；/dl 路由与
 #   /api/latest 都相对它取。REMOTE_DEPLOY 必须与服务端 deploy/ 目录一致。
 REMOTE_DEPLOY = r"C:\Services\NoteSyncBj\deploy"
