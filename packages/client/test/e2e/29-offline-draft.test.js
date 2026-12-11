@@ -102,16 +102,20 @@ const docText = (page) =>
   });
 
 /**
- * 🔴 断 POST 保 GET：只拦**这一篇**笔记的推送（POST /api/note/<id>），
- *   claim/SSE/静态资源全不动 —— 模拟"服务器收得到握手、但内容推不上去"的真断网。
+ * 🔴 断 POST 保 GET：只拦**这一篇**笔记的推送（POST /api/note/<id>）。
+ *
+ * 🔴🔴 v3.4.10 起"断推"必须走 **harness 服务端故障注入**（h.blockPush）：
+ *   推送带 keepalive（PUSHREL-01）后有两层拦截全部失效（实测）——
+ *   ① page.route：页面卸载瞬间的抢推请求由浏览器网络栈接管，route 拦不到；
+ *   ② JS 层 fetch mock（addInitScript）：页面一卸载 JS 全销毁，在途请求照样直达。
+ *   唯一可靠的拦截层是**服务端本身**（503 = 客户端 network-fail 分支，
+ *   与真实断网/服务不可用同一形状）。GET / claim / SSE 全不受影响。
  */
 async function blockPush(page, note) {
-  await page.route('**/api/note/' + note, (route) => {
-    if (route.request().method() === 'POST') route.abort();
-    else route.continue();
-  });
+  void page;
+  h.blockPush(note);
 }
-const unblockPush = (page, note) => page.unroute('**/api/note/' + note);
+const unblockPush = (page, note) => { void page; h.unblockPush(note); };
 
 /** reload 后不输口令直接等编辑器回来（同 context 记忆解锁）。 */
 async function waitEditorBack(page) {

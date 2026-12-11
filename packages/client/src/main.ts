@@ -3624,6 +3624,17 @@ let syncRef: SyncClient | undefined;
  *   极难发现。老项目是单页不换笔记，但本项目**能换**，不能照抄成 once。
  */
 let pagehideHandler: (() => void) | null = null;
+/**
+ * 锁屏/切后台抢推（PUSHREL-02/03/04，2026-12-11 用户报障）：
+ * pagehide 在安卓锁屏场景经常来得太晚甚至不触发（页面先冻结），
+ * 抢推的 fetch 被系统丢弃 ⇒ 最后一段编辑只留在草稿里，下次打开必弹
+ * 「保留本机 / 使用云端」。visibilitychange→hidden 更早触发且页面还活着。
+ * 🔴 hidden 不是离开笔记：绝不能调 markJumped（那是返回键抑制标记，
+ *    误打会破坏冷启动自动跳回末篇的判定）。
+ * 🔴 换绑纪律与 pagehide 同款（v1.13.0 实锤：不摘旧闭包会累积 listener、
+ *    持有已 stop 的旧 SyncClient）。
+ */
+let hiddenHandler: (() => void) | null = null;
 
 /**
  * 🔴 当前笔记的派生密钥（模块级）。
@@ -3964,6 +3975,16 @@ async function startSyncFor(name: string): Promise<void> {
     markJumped();
   };
   window.addEventListener('pagehide', pagehideHandler);
+  // 🔴 PUSHREL-02：锁屏/切后台抢推。草稿落盘 + 在途内容立即推（flushPending 幂等：
+  //   pendingEnv 取走即空、state!=='dirty' 直接返回，visible/hidden 反复触发无害）。
+  const prevHidden = hiddenHandler;
+  if (prevHidden) window.removeEventListener('visibilitychange', prevHidden);
+  hiddenHandler = () => {
+    if (document.visibilityState !== 'hidden') return;
+    flushDraftNow(name);
+    syncRef?.flushPending();
+  };
+  window.addEventListener('visibilitychange', hiddenHandler);
   await c.start();
   // 🔴 新笔记：解锁时拿到的是空文档且云端也没有，必须立刻推一次，
   //   否则"这篇笔记存在"这件事只存在于本机 —— 换台设备输入同一口令，

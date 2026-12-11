@@ -111,9 +111,24 @@ test('EGGDRAW-02 🔴🔴 反向闸：推送在途（pushing）时点刷新 → 
     // 🔴 把推送（POST /api/note/<id>）拖慢 3s，制造一个稳定可观测的 pushing 窗口
     //   （真实网络慢时就是这个形状）。🔴 方法是 **POST** 不是 PUT —— bj 的推送走
     //   client.ts 的 `method:'POST'`；按 PUT 过滤会一条都拦不到，症状是 pushing 一闪而过。
-    await page.route('**/api/note/**', async (route) => {
-      if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 3000));
-      await route.continue();
+    // 🔴🔴 v3.4.10 起必须用 JS 层 fetch mock 而不是 page.route：推送带 keepalive
+    //   （PUSHREL-01），route 对 keepalive 请求拦不到（实测：延迟失效 → 推送瞬间
+    //   完成 → 永不 pushing → 本条超时）。
+    // 🔴 用 **evaluate** 而不是 addInitScript：本用例的页面已经加载完（openEditor），
+    //   addInitScript 只对下一次导航生效 ⇒ 当前页面根本没有 mock（实测超时）。
+    //   本用例钉的是"点刷新被拦下、不 reload"——页面不卸载，包装不会被销毁。
+    await page.evaluate(() => {
+      const orig = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === 'string' ? input : input.url;
+        const method = (init?.method ?? 'GET').toUpperCase();
+        let path = '';
+        try { path = new URL(url, location.href).pathname; } catch { path = url; }
+        if (method === 'POST' && path.startsWith('/api/note/')) {
+          return new Promise((resolve) => setTimeout(() => resolve(orig(input, init)), 3000));
+        }
+        return orig(input, init);
+      };
     });
     // 打一个字 → 700ms 去抖后开始推 → pushing
     await page.click('#editor-host');

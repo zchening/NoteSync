@@ -63,7 +63,7 @@ export function makeApiStore() {
   // 🔴 S9 接入真历史链路后新增。漏了它，历史相关用例的表现是
   //   "点了新增历史版本但列表一直空" —— 看起来像应用 bug，实际是桩没这条路由。
   const history = new Map();
-  return { notes, posts, history };
+  return { notes, posts, history, pushFail: new Set() };
 }
 
 /**
@@ -215,6 +215,16 @@ export function handleApi(req, res, store) {
         return;
       }
       if (req.method === 'POST') {
+        // 🔴🔴 故障注入（v3.4.10）：推送带 keepalive（PUSHREL-01）后，页面卸载
+        //   瞬间的抢推请求由浏览器网络栈接管——page.route 拦不到、JS 层 fetch mock
+        //   随页面销毁也拦不到（DRAFT-E1 实测两次穿透）。想模拟"锁屏断推"（推送
+        //   真失败、内容只留在草稿），唯一的拦截层就是**服务端本身**：
+        //   blockPush(noteId) 后该笔记的 POST 一律 503（客户端走 network-fail
+        //   分支，与真实断网/服务不可用同一形状），unblockPush 恢复。
+        if (store.pushFail?.has(id)) {
+          send(503, JSON.stringify({ error: 'push blocked by test (fault injection)' }));
+          return;
+        }
         const chunks = [];
         req.on('data', (c) => chunks.push(c));
         req.on('end', () => {
@@ -379,6 +389,12 @@ export function installHarness(test, { dir, onReady, api }) {
     browser: () => browser,
     /** 内存 API。用例据此断言"确实推上去了 / 云端确实是这样"。 */
     api: store,
+    /**
+     * 🔴 服务端故障注入（v3.4.10）：对指定笔记的 POST 一律回 503。
+     *   keepalive 时代模拟"锁屏断推"的唯一可靠层（见 handleApi 内注释）。
+     */
+    blockPush: (id) => store.pushFail.add(id),
+    unblockPush: (id) => store.pushFail.delete(id),
     /**
      * 🔴 注册一个"页面脚本执行前"的初始化脚本（见 registerInit 的注释）。
      * 必须在 test.before 跑完（即用例内第一次 newPage 之前）注册。

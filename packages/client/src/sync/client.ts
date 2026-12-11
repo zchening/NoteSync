@@ -1352,6 +1352,11 @@ export class SyncClient {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
+        // 🔴 PUSHREL-01（2026-12-11 用户报障）：锁屏/杀进程的瞬间（pagehide 里
+        //   flushPending 抢推的就是这条），普通 fetch 会被系统丢弃 —— 最后一段
+        //   编辑只留在草稿，下次打开必弹「保留本机 / 使用云端」。keepalive 让
+        //   浏览器在页面卸载后仍把请求发完（信封几 KB ≪ 64KB 上限，安全）。
+        keepalive: true,
       });
     } catch {
       // 🔴 推送失败**绝不清 dirty**：用户必须知道没存上
