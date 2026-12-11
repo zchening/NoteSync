@@ -360,6 +360,14 @@ svg .gf { fill: var(--accent); stroke: none; }
       两条 :nth-child(9) 与这条都是 .48s（并列而非递增），不影响"自上而下依次出现"：
       用户在正常路径下只看得到一行，.trust 仍是最后落位的那一行。 */
 #landing .trust { animation-fill-mode: backwards; animation-delay: .48s; }
+/* 🔴 2026-12-11 用户报障：矮视口（手机横屏/分屏/高 DPI 小窗，CSS 高 <~500px）下
+   flex 居中的内容与 absolute 钉底的信任行必然相交 —— 内容高约 532px，视口矮时
+   居中溢出，胶囊压进 trust 行。矮视口下让 trust 回文档流：与胶囊同处一个 flex 流，
+   结构上不可能相交。正常视口（>600px）保持钉底设计不动（老项目 1:1 视觉）。
+   特异性用 #landing .trust (1,1,0) 压过基础规则 (0,1,0)。 */
+@media (max-height: 600px) {
+  #landing .trust { position: static; margin: 26px 0 0; }
+}
 /* 老项目不用 flex gap 于 .trust 本身（老内核丢 gap 会让三图标粘连），margin 兜底。
    🔴 用 `#landing .trust > span` 而不是裸 `.trust > span`：老项目原文是
    `#landing .trust>span`（带 ID）。若 bj 留成裸类名 (0,1,0)，
@@ -1711,7 +1719,11 @@ body.dark { color-scheme: dark; }
  *   `.ns-pet-panel{flex-direction:column}` + `.ns-pet-scroll{flex:1;overflow-y:auto}`
  *   + `.ns-pet-dock{flex:none}`。所以这里也让 `dom()` 建 `.ns-pet-scroll` 包住内容。 */
 .ns-pet-stage-panel { flex-direction: column; align-items: stretch; justify-content: flex-start;
-  overflow: hidden; }
+  overflow: hidden;
+  /* 🔴 2026-12-11 用户报障：/pet 在宽屏下透出底下编辑器正文。dom 型外壳刻意透明
+     是给「桌宠挂件」用的（浮在编辑器上）；但档案面板是全屏交互页，内容限宽 420
+     居中，宽屏下左侧目录树全部透出。只给 -panel 修饰类实底，挂件路径不动。 */
+  background: var(--bg); }
 /* 面板宽度与内边距：老项目 `.ns-pet-panel` 的 max-width:420px + scroll 区的 22/20/14 */
 .ns-pet-stage-panel > * { width: 100%; max-width: 420px; margin-left: auto; margin-right: auto; }
 .ns-pet-stage-panel > .ns-pet-dock { max-width: none; }
