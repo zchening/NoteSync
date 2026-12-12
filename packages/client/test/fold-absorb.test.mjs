@@ -65,7 +65,7 @@ import {
 
 import { registerBehaviors, promoteFoldMarksNow } from '../src/behaviors.ts';
 import { ALL_NODES } from '../src/node-registry.ts';
-import { $isFoldNode } from '../src/nodes.ts';
+import { $isFoldNode, $createImageBlockNode } from '../src/nodes.ts';
 
 // 🔴🔴 必须垫一个 window：`$promoteFoldMarks` 第一行就读
 //   `(window as ...).__FOLD_DBG__`。Node 里没有 window ⇒ ReferenceError，
@@ -154,6 +154,49 @@ function dump(editor) {
         }
         return { type: 'para', text: n.getTextContent() };
       });
+  });
+  return out;
+}
+
+/**
+ * 与 buildEditor 同款，但在指定位置插一个图片块。
+ *
+ * 🔴 图片块是 `ImageBlockNode`（DecoratorNode，type='image-block'），
+ *   `getTextContent()=''`、`isInline()=false` —— 正是这两个性质让它在
+ *   `$collectFoldAbsorb` 里同时撞上「非 ElementNode ⇒ break」与
+ *   「空文本 ⇒ 疑似空行」两道闸。判据必须从生产节点构造，不许造替身。
+ *
+ * @param {Array<string | {img: string}>} blocks 段落文本或 {img:src} 图片块
+ */
+function buildEditorWithImage(blocks) {
+  const editor = createEditor({ nodes: ALL_NODES, namespace: 'fold-abs-img-test' });
+  editor.update(
+    () => {
+      const root = $getRoot();
+      root.clear();
+      for (const b of blocks) {
+        if (typeof b === 'object' && b !== null && 'img' in b) {
+          root.append($createImageBlockNode(b.img));
+        } else {
+          const p = $createParagraphNode();
+          p.append($createTextNode(String(b)));
+          root.append(p);
+        }
+      }
+    },
+    { discrete: true },
+  );
+  return editor;
+}
+
+/** 读 fold 的 children 里各块 type（headless 直读节点树，不经真源导出）。 */
+function foldChildTypes(editor) {
+  let out = [];
+  editor.getEditorState().read(() => {
+    const fold = $getRoot()
+      .getChildren()
+      .find((n) => $isFoldNode(n));
+    out = fold ? fold.getChildren().map((c) => c.getType()) : [];
   });
   return out;
 }
@@ -247,5 +290,75 @@ test('FOLD-ABS-04 🔴 手打的独立行 [/折叠] 是组尾锚，锚行不进�
   assert.ok(
     !fold.kids.some((t) => t.trim() === '[/折叠]'),
     '独立锚行不该原样留在正文里（老项目把它压 0 高/不可见）',
+  );
+});
+
+/* ============ 图片块吸收（FOLD-IMG 系列） ============ */
+
+test('FOLD-IMG-01 🔴 图片块应被吸收进折叠组（当前实现必红：非 ElementNode 直接 break）', () => {
+  // 场景：[折叠]标题 / 图片 / 正文 —— 图片与正文都该进同一个 fold。
+  // 🔴 这是"数据层支持、UI 层不支持"那个缺口的行为级判据：
+  //   真源层 fold.children:[img] 全通，但 $collectFoldAbsorb 的
+  //   `if (!$isElementNode(cur)) break` 把图片（Decorator）挡在组外，
+  //   连带它后面的正文也一起掉出组（吸收提前终止）。
+  const IMG = '/api/img/' + 'a'.repeat(32) + '.jpg';
+  const editor = buildEditorWithImage(['[折叠]图集', { img: IMG }, '正文']);
+  register(editor);
+  caretAtEndOfPara(editor, 0);
+  runPromote(editor);
+
+  const d = dump(editor);
+  const foldIdx = d.findIndex((b) => b.type === 'fold');
+  assert.ok(foldIdx >= 0, '应生成 fold，实际=' + JSON.stringify(d));
+
+  // 正向：图片块进组（children 里必须有 image-block 这个 type）
+  const types = foldChildTypes(editor);
+  assert.ok(
+    types.includes('image-block'),
+    '图片块必须被吸进折叠组（children 应含 image-block），实际 types=' +
+      JSON.stringify(types) +
+      ' full=' +
+      JSON.stringify(d),
+  );
+  // 正向：图片之后的正文也应进组（吸收不因图片提前终止）
+  const fold = d[foldIdx];
+  assert.ok(
+    fold.kids.some((t) => t.includes('正文')),
+    '图片之后的正文也应被吸收进组，实际 kids=' + JSON.stringify(fold.kids),
+  );
+  // 反向：图片块不许留在 root 上（留在 root = 没被吸收 = 用户看到图在组外）
+  assert.equal(
+    d.filter((b) => b.type !== 'fold' && b.text === '').length,
+    0,
+    '图片块不该作为游离块留在 root（没被吸收），实际=' + JSON.stringify(d),
+  );
+});
+
+test('FOLD-IMG-02 🔴 图片进组后，图片后的空行仍必须截断吸收（R2 不许被一起拆掉）', () => {
+  // 反向闸：方案 A 放宽"图片不是空行"时，不能顺手把 R2 空行闸也删了。
+  // 场景：[折叠] / 图片 / (空) / 组外 → 组内 = 图片；空行与"组外"留在组外。
+  const IMG = '/api/img/' + 'b'.repeat(32) + '.jpg';
+  const editor = buildEditorWithImage(['[折叠]', { img: IMG }, '', '组外']);
+  register(editor);
+  caretAtEndOfPara(editor, 0);
+  runPromote(editor);
+
+  const d = dump(editor);
+  const foldIdx = d.findIndex((b) => b.type === 'fold');
+  assert.ok(foldIdx >= 0, '应生成 fold，实际=' + JSON.stringify(d));
+  const types = foldChildTypes(editor);
+  assert.ok(
+    types.includes('image-block'),
+    '图片应被吸进组（它不算空行），实际 types=' + JSON.stringify(types),
+  );
+  // 反向：空行之后的"组外"绝不能被吸进组
+  const fold = d[foldIdx];
+  assert.ok(
+    !fold.kids.some((t) => t.includes('组外')),
+    '空行必须截断吸收："组外"绝不能进组，实际 kids=' + JSON.stringify(fold.kids),
+  );
+  assert.ok(
+    d.slice(foldIdx + 1).some((b) => (b.text ?? '').includes('组外')),
+    '"组外"必须仍留在 root 上，实际=' + JSON.stringify(d),
   );
 });

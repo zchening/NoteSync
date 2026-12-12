@@ -33,6 +33,26 @@ const h = installHarness(test, { dir: WWW });
 const canon = (page) =>
   page.evaluate(() => window.__NOTESYNC_CANON__(window.__NOTESYNC_DOC__()));
 
+/** 1x1 透明 PNG —— 与 17-img-local 同款造数，harness 已 mock /api/img 回真 PNG。 */
+const IMG_PNG_B64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/** 让 file input 收到一张图（真上传链 → insertImageAtCaret，非钩子造节点）。 */
+async function attachImageForFold(page) {
+  await page.evaluate(async (dataB64) => {
+    const bin = atob(dataB64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+    const file = new File([arr], '折叠用图.png', { type: 'image/png' });
+    const input = document.getElementById('nsUploadInput');
+    if (!input) throw new Error('未找到 nsUploadInput');
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, IMG_PNG_B64);
+}
+
 test('FOLD-07🔴 段首键入 [折叠] 变成真 fold 块（用户真实路径，非钩子）', async () => {
   const page = await openEditor(h.browser(), h.baseUrl(), 'f07', 'pw');
   try {
@@ -529,6 +549,81 @@ test('FOLD-14 🔴🔴🔴 标记打在已有文字行首：原文不许在块�
       1,
       '🔴🔴 DOM 里"内容一"只该出现一次，实际=' + JSON.stringify(domTexts),
     );
+  } finally {
+    await page.close();
+  }
+});
+
+test('FOLD-15 🔴🔴 图片块应被吸进折叠组（真浏览器，非钩子造图；当前实现必红）', async () => {
+  // 🔴 判据走用户真实路径：先写标题 → file input 上传图片 → 回标题行首补 [折叠]。
+  //   为什么"先写内容再回行首补标记"：bj 的建组帧只在敲完 `]` 那一刻跑 absorb
+  //   （见文件头 FOLD-10 注）—— 若边敲边建组，absorbed=0，测的不是吸收。
+  //   图片必须先就位在标题下方，补标记时才会走到 `$collectFoldAbsorb` 的图片分支。
+  const page = await openEditor(h.browser(), h.baseUrl(), 'f15', 'pw');
+  try {
+    await page.click('.ns-editor');
+    await page.keyboard.type('标题', { delay: 20 });
+    await page.keyboard.press('Enter');
+    await waitParas(page, 2);
+
+    // 上传图片：光标在第 2 行（空段），图片作为独立块插入其后。
+    await attachImageForFold(page);
+    await withTimeout(
+      page.waitForFunction(
+        () => (window.__NOTESYNC_DOC__().blocks || []).some((b) => b.t === 'img'),
+        null,
+        { timeout: 8000 },
+      ),
+      8000,
+      '图片应插入真源（顶层 img 块）',
+    );
+
+    // 回第 0 块行首补标记 —— 真触发吸收的路径。
+    await caretAtBlockStart(page, 0);
+    await page.keyboard.type('[折叠]', { delay: 20 });
+    await waitFold(page, 1);
+
+    // 正向 1（真源）：fold.children 里必须有 img 块。
+    const fold = await page.evaluate(
+      () => (window.__NOTESYNC_DOC__().blocks || []).find((b) => b.t === 'fold'),
+    );
+    assert.ok(fold, '应有 fold 块，真源=' + JSON.stringify(await page.evaluate(() => window.__NOTESYNC_DOC__())));
+    const kids = fold.children || [];
+    assert.ok(
+      kids.some((c) => c && c.t === 'img'),
+      '图片块必须被吸进 fold.children（真源用户可见结果），实际 children=' +
+        JSON.stringify(kids),
+    );
+
+    // 反向：图片块不许作为游离块留在 root 上（留着=没被吸收，用户看到图在组外）。
+    const topImgCount = await page.evaluate(
+      () => (window.__NOTESYNC_DOC__().blocks || []).filter((b) => b.t === 'img').length,
+    );
+    assert.equal(topImgCount, 0, '图片块不该留在 root（没被吸收），top img 数=' + topImgCount);
+
+    // 正向 2（行为级显隐）：DOM 里 group 内有 figure.ns-img；收起后 computedStyle.display=none。
+    await withTimeout(
+      page.waitForFunction(() => !!document.querySelector('.ns-fold figure.ns-img'), null, {
+        timeout: 8000,
+      }),
+      8000,
+      '折叠组内应渲染出图片 figure.ns-img',
+    );
+    await page.click('.ns-fold > :first-child', { position: { x: 8, y: 10 } });
+    await withTimeout(
+      page.waitForFunction(
+        () => document.querySelector('.ns-fold')?.getAttribute('data-open') === 'false',
+        null,
+        { timeout: 8000 },
+      ),
+      8000,
+      '点三角应收起 fold',
+    );
+    const hidden = await page.evaluate(() => {
+      const fig = document.querySelector('.ns-fold figure.ns-img');
+      return fig ? getComputedStyle(fig).display : 'MISSING';
+    });
+    assert.equal(hidden, 'none', '收起后图片必须 display:none（行为级显隐），实际=' + hidden);
   } finally {
     await page.close();
   }

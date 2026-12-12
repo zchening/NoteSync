@@ -114,7 +114,7 @@ import { signal } from '@lexical/extension/signals.js';
  */
 const HISTORY_MERGE_DELAY_MS = 300;
 
-import { $createFoldNode, $isFoldNode, type FoldNode } from './nodes.ts';
+import { $createFoldNode, $isFoldNode, $isImageBlockNode, type FoldNode } from './nodes.ts';
 import { spansToNodes } from './serialize.ts';
 import { registerLinkify } from './linkify/deferred.ts';
 import { dismissKeyboardForTouch } from './platform/touch.ts';
@@ -1330,25 +1330,33 @@ function $promoteFoldMarks(editor: LexicalEditor): void {
  * @param handlePara 把手所在段落（它的下一块才是正文起点）
  */
 function $collectFoldAbsorb(handlePara: ElementNode): {
-  absorbed: ElementNode[];
+  absorbed: LexicalNode[];
   anchorNode: ElementNode | null;
   anchorRemoved: boolean;
 } {
-  const absorbed: ElementNode[] = [];
+  const absorbed: LexicalNode[] = [];
   let anchorNode: ElementNode | null = null;
   let anchorRemoved = false;
 
   let cur = handlePara.getNextSibling();
   while (cur !== null) {
-    if (!$isElementNode(cur)) break;
-    const node: ElementNode = cur;
+    // 🔴 图片块是 ImageBlockNode（DecoratorNode，isInline=false），不是 ElementNode。
+    //   老项目里图片是 DOM 行内 <img>、折叠是纯显示层跨块分组，图片天然能进组；
+    //   bj 里若这里仍只认 ElementNode，就会在图片处 break —— 图片连同它后面的
+    //   正文一起留在组外（真源层 fold.children:[img] 本来就支持，缺的只是这个入口）。
+    //   放行图片块，但 R1~R3 三条边界（闭合锚 / 下一把手 / 空行）逐字不动。
+    if (!$isElementNode(cur) && !$isImageBlockNode(cur)) break;
+    const node = cur;
     const text = node.getTextContent();
 
     // R2 独立行锚：`[/折叠]`。老项目把它排除在正文外（ns-fold-endline 压 0 高）。
     //   注意必须在 R3 之前判：`[/折叠]` 与 `[折叠]` 前缀相似但**不是**把手。
     if (text.trim() === FOLD_CLOSE_MARK) {
-      anchorNode = node;
-      anchorRemoved = true;
+      // 图片 getTextContent()='' 不可能命中闭合锚，这里一定是 ElementNode。
+      if ($isElementNode(node)) {
+        anchorNode = node;
+        anchorRemoved = true;
+      }
       dbgAbsorb('stop-anchor');
       break;
     }
@@ -1403,7 +1411,13 @@ function $collectFoldAbsorb(handlePara: ElementNode): {
     //   不需要可见锚文本（老项目要落锚只是因为它是 contenteditable，
     //   边界得靠 DOM 标记冻结）—— 但**"建组帧按空行切"这个时序必须照做**，
     //   否则「打完标题随手敲个空行、后面正文全掉出组」正是用户报障第 6 条的原症状。
-    const blank = text.replace(/[‌‍⁠﻿]/g, '').trim() === '' && !$hasImageChild(node);
+    // 🔴 $isElementNode 守卫既满足 $hasImageChild 的入参类型，也把图片块
+    //   （Decorator，getTextContent()=''）排除在空行判定外。实测：额外再加
+    //   isImage 豁免并不能让判据转红（撤掉它判据仍绿）⇒ 那是冗余条件，不加。
+    const blank =
+      text.replace(/[‌‍⁠﻿]/g, '').trim() === '' &&
+      $isElementNode(node) &&
+      !$hasImageChild(node);
     if (blank) {
       dbgAbsorb('stop-blank');
       break;
