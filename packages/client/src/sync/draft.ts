@@ -12,8 +12,10 @@
  *     落在盘上的只有密文，零知识性质与真信封同一档（见 DR-16）。
  *  2. **任何存储异常都不许冒泡**：配额满、隐私模式、密文损坏 ⋯ 全都静默降级。
  *     为"存草稿"这件增强项崩掉编辑主流程是本末倒置（local-cache.ts 同款纪律）。
- *  3. **草稿条挂起期间绝不清草稿**：用户还没在「保留本机 / 使用云端」里做选择，
+ *  3. **草稿条挂起期间绝不清草稿**：调用方还没决定这份草稿怎么处置，
  *     任何代码路径都不许把记录删掉。这条由 `clearDraft` 的**形状**保证（下面）。
+ *     🔴 2026-12-12 起"挂起"不再等于"问用户"—— 调用方拿到 conflict 会**静默采纳**，
+ *     但采纳到推送成功之间仍然是挂起期，红线不变。
  *
  * ═══════════════════════════════════════════════════════════════════════
  * 为什么 bj 不需要独立的 REM_DRAFT
@@ -104,6 +106,13 @@ export interface DraftRecord {
   iv: string;
   kdf: KdfParams;
   baseRev: number;
+  /**
+   * 写盘时刻。
+   *
+   * 🔴 v3.4.11 起**参与决策**：`restoreDraftIfNeeded` 的 `staleBefore` 判据用它
+   *   区分「用户还没上云的新编辑」与「早已推送成功、只是没删掉的陈旧镜像」。
+   *   后者如果被当成新编辑回灌，就是把更旧的正文盖回云端（静默回退，用户零感知）。
+   */
   at: number;
 }
 
@@ -128,8 +137,10 @@ export interface DraftContent {
 
 /**
  * 恢复结果。
- *  - `none`：没有草稿 / 草稿已无意义 / 草稿解不开（都已被静默清掉）
- *  - `conflict`：草稿与云端不同，需要用户选「保留本机 / 使用云端」
+ *  - `none`：没有草稿 / 草稿已无意义 / 干草稿已陈旧（都已被静默清掉）
+ *  - `conflict`：草稿与云端不同 ⇒ **调用方默认采纳它**（本机优先、零点击、自动推；
+ *    2026-12-12 用户拍板）。名字保留是为了不动调用方语义与既有判据，
+ *    它现在表达的是"这份草稿与云端不一致，值得采纳"，**不是"要问用户"**。
  */
 export type RestoreResult = { kind: 'none' } | { kind: 'conflict'; doc: Doc; baseRev: number };
 
@@ -320,20 +331,37 @@ export function hasDraft(noteId: string): boolean {
 }
 
 /**
- * 恢复：解锁 / 打开笔记时调，决定"要不要弹那一条「保留本机 / 使用云端」"。
+ * 恢复：解锁 / 打开笔记时调，决定"盘上这份草稿还算不算数"。
  *
  * - 没有草稿 ⇒ `none`
  * - 草稿与云端内容一致 ⇒ 草稿已无意义，静默清掉，返回 `none`
  * - 草稿解不开（换密钥 / 密文损坏 / 非 canonical）⇒ 视为陈旧，**静默清除**并返回 `none`
  *   （对齐精神：解不开即清，不弹错打扰用户）
- * - 草稿与云端不一致 ⇒ 返回 `conflict`，并把该笔记置为 **pending**
+ * - 草稿比 `opts.staleBefore` 更旧 ⇒ 视为**已完成使命的镜像**，静默清除并返回 `none`
+ *   （见下面 🔴 段）
+ * - 其余与云端不一致 ⇒ 返回 `conflict`（带出内容），并把该笔记置为 **pending**
  *   （pending 期间 `clearDraft()` 会被挡住，见 `clearDraft`）
+ *
+ * 🔴🔴 2026-12-12 用户拍板后，`conflict` **不再是"问用户"的信号**：
+ *   调用方拿到 conflict 就直接采纳（本机优先、零点击回灌、自动推）。
+ *   这个模块只负责"这份草稿该不该采纳"，不负责"要不要打扰人"。
+ *
+ * 🔴🔴 为什么必须有 `staleBefore`（内容回退的唯一防线）
+ *   采纳本机优先的前提是"这份草稿比云端新"。但草稿会以两种方式变成旧货：
+ *     ① 挂起（pending）期间推送成功 —— 云端已是新版，`clearDraft` 却被 pending 挡住
+ *        ⇒ 盘上留下一份"内容没错但已完成使命"的镜像；
+ *     ② 之后用户又在别的设备上继续写 —— 云端更新，而本机这份还停在上一次。
+ *   两种情况下若无条件采纳，就是把旧正文推上去覆盖新内容，**且零报错**。
+ *   `staleBefore` 由调用方传「权威本地副本（缓存信封）的写入时刻」：
+ *   草稿比它还旧 ⇒ 它断然不是"用户最新的字"。
+ *   不传（离线 / 无缓存）时不做任何陈旧假设 —— 离线无从比较，宁可采纳。
  *
  * 🔴 全程不抛：任何异常都按"没有有效草稿"处理。
  */
 export async function restoreDraftIfNeeded(
   ctx: DraftCtx,
   cloudDoc: Doc,
+  opts?: { staleBefore?: number },
 ): Promise<RestoreResult> {
   const st = stateOf(ctx.noteId);
   if (lsRead(ctx.noteId) === undefined) {
@@ -344,6 +372,14 @@ export async function restoreDraftIfNeeded(
   const got = await resolve(ctx.noteId, ctx.dk);
   if (got === undefined) {
     // 解不开 = 陈旧。留着它会让之后每次打开都白解一遍，且用户看不出任何提示。
+    lsRemove(ctx.noteId);
+    forget(st);
+    return { kind: 'none' };
+  }
+
+  // 🔴 陈旧镜像：已完成使命，绝不回灌（见函数头 ② 段）。
+  const staleBefore = opts?.staleBefore;
+  if (staleBefore !== undefined && got.at <= staleBefore) {
     lsRemove(ctx.noteId);
     forget(st);
     return { kind: 'none' };

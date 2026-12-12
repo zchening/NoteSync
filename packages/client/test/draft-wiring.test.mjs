@@ -104,9 +104,9 @@ test('WIRE-02 onPushed 里 clearDraft(name)；onArchive 不碰草稿；全 main.
   assert.ok(!pushed.includes('discardDraft'), 'onPushed 不许动 discardDraft（那是用户裁决入口）');
 });
 
-/* ================= WIRE-03 开篇裁决 ================= */
+/* ================= WIRE-03 开篇裁决：静默采纳，不弹条 ================= */
 
-test('WIRE-03 startSyncFor 里 resetDraftSession → restoreDraftIfNeeded(mountDocSnapshot) → 冲突弹条', () => {
+test('WIRE-03 startSyncFor 里 resetDraftSession → restoreDraftIfNeeded → **静默采纳**（不许弹条）', () => {
   const win = windowOf(main, 'async function startSyncFor');
   assert.ok(win.includes('resetDraftSession()'), '开新会话先清内存态（盘上记录不动）');
   assert.ok(win.includes('restoreDraftIfNeeded('), '开篇必须做草稿裁决');
@@ -116,8 +116,23 @@ test('WIRE-03 startSyncFor 里 resetDraftSession → restoreDraftIfNeeded(mountD
     win.includes('mountDocSnapshot ?? emptyDoc()'),
     '比对的云端版必须是解锁时解出来的那一份（无快照兜空文档）',
   );
-  assert.ok(win.includes("kind === 'conflict'"), '冲突分支要接 UI');
-  assert.ok(win.includes('showDraftBar(name)'), '冲突 ⇒ 弹「保留本机/使用云端」条');
+  assert.ok(win.includes("kind === 'conflict'"), '冲突分支要接处理后事');
+  // 🔴🔴 2026-12-12 用户拍板的行为反转（原来这里钉的是 showDraftBar(name)）：
+  //   草稿一定是本机用户自己敲的字 ⇒ 默认本机优先、自动装回、自动推。
+  assert.ok(win.includes('applyDraft('), '冲突分支必须 applyDraft 拿草稿内容（本机优先）');
+  assert.ok(win.includes('docToLexical('), '草稿内容必须回灌进编辑器（用户零点击就看到自己的字）');
+  assert.ok(win.includes('linkifyNowRef'), '回灌后必须重跑链接识别（与 setDoc / 历史恢复同一收口）');
+  // 🔴 「不应该有」：草稿裁决**永不弹条**（两种写法都不许）。
+  //   为什么必须是源码级：一帧闪现（先 show 再被 onSnapshot 收掉）在浏览器里
+  //   抓不到 —— MutationObserver 回调批处理，回调时读到的已是 hidden。
+  //   变异实测（2026-12-12）：冲突分支里插一句 showConflictBar() ⇒ e2e 仍假绿，
+  //   本判据红。所以"不许弹"这条的**唯一可靠责任位置**在这里。
+  const branch = windowOf(main, "kind === 'conflict'", 4000);
+  assert.ok(branch.length > 0, '找不到草稿冲突分支（restoreDraftIfNeeded 的 kind 判断）');
+  assert.ok(!branch.includes('showConflictBar('), '草稿冲突分支不许调 showConflictBar（那是真冲突专用）');
+  assert.ok(!branch.includes('showDraftBar('), '草稿冲突分支不许弹任何条');
+  const bars = (main.match(/showDraftBar\(/g) ?? []).length;
+  assert.equal(bars, 0, `showDraftBar 调用点应为 0，实际 ${bars}`);
 });
 
 /* ================= WIRE-04 离开兜底 ================= */
@@ -130,29 +145,39 @@ test('WIRE-04 pagehide 与 visibilitychange 都调 flushDraftNow（活真源落�
   assert.ok(n >= 3, `flushDraftNow 定义+pagehide+visibilitychange 至少 3 处，实际 ${n}`);
 });
 
-/* ================= WIRE-05 保留/丢弃两条裁决路径 ================= */
+/* ================= WIRE-05 真冲突卡的裁决路径 ================= */
 
-test('WIRE-05 保留本机 = applyDraft+docToLexical（不许 clearDraft）；使用云端 = discardDraft', () => {
+test('WIRE-05 真冲突卡两个按钮接 resolveKeepLocal / resolveKeepRemote（草稿裁决入口已删）', () => {
+  // 🔴 这张卡（#draftBar）在 2026-12-12 之后**只服务于真冲突**：
+  //   mergeDocs 报"两台设备改了同一处"。草稿冲突改走静默采纳（WIRE-03），不再有入口。
   const keep = windowOf(main, "getElementById('draftRestore')");
-  assert.ok(keep.includes('applyDraft('), '保留本机必须走 applyDraft 拿草稿内容');
-  assert.ok(keep.includes('docToLexical('), '草稿内容要回灌进编辑器');
-  assert.ok(!keep.includes('clearDraft('), '此刻内容还没推上去，绝不清草稿（数据丢失红线）');
+  assert.ok(keep.includes('resolveKeepLocal('), '保留本机必须真的以本机为准重推（状态机 resolve-local）');
+  assert.ok(!keep.includes('applyDraft('), '这条路径不再碰草稿（草稿已由 WIRE-03 静默处理）');
+  assert.ok(!keep.includes('clearDraft('), '绝不清草稿（数据丢失红线）');
   const drop = windowOf(main, "getElementById('draftDiscard')");
-  assert.ok(drop.includes('discardDraft('), '使用云端必须 discardDraft 丢掉草稿');
+  assert.ok(drop.includes('resolveKeepRemote('), '使用云端必须真的采纳远端（resolve-remote）');
+  // 「不应该有」：草稿的用户裁决入口整体消失 —— 留着就是"看起来还能问用户"的假门。
+  assert.equal((main.match(/discardDraft\(/g) ?? []).length, 0, 'discardDraft 不许再有调用点（草稿不再由用户裁决）');
 });
 
 /* ================= WIRE-06 UI 契约（文案/标记/样式） ================= */
 
-test('WIRE-06 copy.ts 有草稿条文案；build.mjs 有 draftBar 标记；styles 无色彩字面量', () => {
+test('WIRE-06 一卡两用已收敛：壳里只剩真冲突文案，草稿文案不许残留', () => {
   const copy = read('packages/client/src/ui/copy.ts');
-  assert.ok(copy.includes("draftBarTitle: '检测到同步冲突'"), '标题逐字对齐老项目');
+  // 🔴 「不应该有」：草稿条那两句必须消失 —— 留着就可能被某条路径再次显示，
+  //   而那正是用户 2026-12-12 抱怨的东西（"动不动弹出来让我点"）。
   assert.ok(
-    copy.includes("draftBarMsg: '发现本机有一份离线草稿，与当前内容不一致'"),
-    '正文逐字取老项目 baseV 相同分支（bj 无 rev 语义，此句恒真）',
+    !copy.includes("draftBarTitle: '检测到同步冲突'"),
+    '草稿条标题必须删掉（不许再有"检测到同步冲突"这句话）',
   );
+  assert.ok(!copy.includes("draftBarMsg: '发现本机有一份离线草稿"),
+    '草稿条正文必须删掉');
+  assert.ok(copy.includes("conflictKicker: '两台设备同时改了同一处，请选保留哪一份：'"),
+    '真冲突文案（菜单与卡共用）必须保留');
   const html = read('tools/build.mjs');
-  assert.ok(html.includes('id="draftBar"'), '产物壳里要有草稿条容器');
+  assert.ok(html.includes('id="draftBar"'), '产物壳里要留草稿/冲突条容器（真冲突用）');
   assert.ok(html.includes('id="draftRestore"') && html.includes('id="draftDiscard"'), '两个裁决按钮要有');
+  assert.ok(!html.includes('检测到同步冲突'), '产物壳不许再把草稿文案写死进去');
   const css = read('packages/client/src/ui/styles.css');
   // 🔴 不用括号平衡窗：.conflictbar 家族是一组**并列单行规则**，取锚点起 1400 字切片。
   const i0 = css.indexOf('.conflictbar');
@@ -167,6 +192,7 @@ test('WIRE-06 copy.ts 有草稿条文案；build.mjs 有 draftBar 标记；style
 /* ================= 变异验证说明 =================
  * （1）删掉 update 监听器条件分支里的 saveDraftForNote(name, latestDoc) ⇒ WIRE-01 红；
  * （2）删掉 onPushed 里的 clearDraft(name) ⇒ WIRE-02 红；
- * （3）把 startSyncFor 的 restoreDraftIfNeeded 块整体删掉 ⇒ WIRE-03 红。
- * 全部恢复后本文件 6/6 绿（v3.1.1 实测）。
+ * （3）把 WIRE-03 的静默采纳改回 showDraftBar(name) ⇒ WIRE-03 红 + e2e DRAFT-E1/E2 红；
+ * （4）把真冲突卡的按钮改回 applyDraft/discardDraft ⇒ WIRE-05 红。
+ * 全部恢复后本文件 6/6 绿（2026-12-12 实测）。
  */

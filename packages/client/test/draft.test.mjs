@@ -191,6 +191,49 @@ test('DR-05 🔴 只有**提醒**变了也算冲突（一份加密草稿覆盖�
 });
 
 /* ================================================================== *
+ * DR-STALE 陈旧草稿 —— 2026-12-12「静默采纳」引入的反向风险防线
+ *
+ * 🔴🔴 背景：草稿冲突改成本机优先、零点击自动回灌（用户拍板）。
+ *   这条新规则自带一个**内容回退**风险：
+ *     · 挂起期间推送成功 ⇒ 云端已是新版，但 clearDraft 被 pending 挡住 ⇒ 草稿残留；
+ *     · 之后用户又在别处（另一台设备）产生了更新的版本；
+ *     · 下次打开若盲目"本机优先"，就会把一份**比权威副本还旧**的内容盖回去。
+ *   所以必须有一条时间判据：草稿比「权威本地副本」（缓存信封的写入时刻）更旧 ⇒
+ *   它已完成使命，静默清掉，**绝不回灌**。
+ *
+ * 🔴 「应有」配「不应有」：陈旧的清掉（none + 盘上消失）+ 新鲜的照样采纳（conflict）。
+ *   只钉前一半的话，一条"永远返回 none"的变异也能骗绿。
+ * ================================================================== */
+
+test('DR-STALE-01 🔴🔴 草稿比权威副本更旧 ⇒ 静默清掉、返回 none（绝不回灌旧内容）', async () => {
+  const note = 'drstale-note';
+  await DR.saveDraft(ctxA(note), srcDoc(), 0);
+  assert.equal(DR.hasDraft(note), true, '前置：草稿必须在盘上');
+
+  // 权威副本（缓存）是之后写的 ⇒ 草稿写盘时刻 ≤ 这个界
+  const res = await DR.restoreDraftIfNeeded(ctxA(note), cloudDoc(), { staleBefore: Date.now() + 5_000 });
+  assert.deepEqual(res, { kind: 'none' }, '陈旧草稿不许再冒出来让用户裁决');
+  assert.equal(DR.hasDraft(note), false, '🔴 陈旧草稿必须被清掉，否则每次打开都重复打扰');
+  assert.equal(DR.isDraftPending(note), false, '清掉后不许留下挂起态（会挡掉后续 clearDraft）');
+});
+
+test('DR-STALE-02 🔴 草稿比权威副本新 ⇒ 仍然交给调用方采纳（不许把真离线编辑当陈旧丢掉）', async () => {
+  const note = 'drstale-note2';
+  await DR.saveDraft(ctxA(note), srcDoc(), 0);
+  // 权威副本是一分钟前写的 ⇒ 草稿比它新
+  const res = await DR.restoreDraftIfNeeded(ctxA(note), cloudDoc(), { staleBefore: Date.now() - 60_000 });
+  assert.equal(res.kind, 'conflict', '🔴 新鲜草稿必须照样带出来（这是用户唯一没丢的字）');
+  assert.equal(DR.hasDraft(note), true, '新鲜草稿不许被清');
+});
+
+test('DR-STALE-03 🔴 不传 staleBefore ⇒ 行为与旧版一致（不引入隐式丢弃）', async () => {
+  const note = 'drstale-note3';
+  await DR.saveDraft(ctxA(note), srcDoc(), 0);
+  const res = await DR.restoreDraftIfNeeded(ctxA(note), cloudDoc());
+  assert.equal(res.kind, 'conflict', '没给时间界时不许自行判断陈旧（离线时无从比较）');
+});
+
+/* ================================================================== *
  * DR-06 解密失败（换密钥）⇒ 静默清除 + 返回 none + 不抛（有可能 + 不可能抛）
  * ================================================================== */
 test('DR-06 🔴🔴 解不开（换了密钥）⇒ 静默清除、返回 none、**不抛异常**', async () => {

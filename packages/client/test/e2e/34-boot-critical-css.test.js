@@ -81,7 +81,7 @@ test('CSS-FALL-01 🔴 资源全丢时不得裸奔：冲突条藏住、载入态
     const display = await page.locator('#draftBar').evaluate((el) => getComputedStyle(el).display);
     assert.equal(display, 'none', 'app.css 失效时 #draftBar 必须仍被内联 .hidden 藏住');
     assert.equal(await page.locator('#draftBar').isVisible(), false, '冲突条不许可见');
-    assert.equal(await page.getByText('检测到同步冲突').isVisible(), false, '冲突文案不许可见');
+    assert.equal(await page.getByText('同步冲突').isVisible(), false, '冲突卡文案不许可见');
 
     // 「应有」：#boot 仍在，且不是贴顶的一小行
     assert.equal(await page.locator('#boot').isVisible(), true, '#boot 必须可见');
@@ -114,8 +114,8 @@ test('CSS-FALL-02 🔴 变异自证：剥掉内联兜底必须重现裸奔', asy
   try {
     assert.equal(await page.locator('#draftBar').isVisible(), true,
       '剥掉内联兜底后冲突条必须可见 —— 否则 01 是恒真断言、根本没有牙');
-    assert.equal(await page.getByText('检测到同步冲突').isVisible(), true,
-      '剥掉内联兜底后冲突文案必须可见');
+    assert.equal(await page.getByText('同步冲突').isVisible(), true,
+      '剥掉内联兜底后冲突卡文案必须可见');
   } finally {
     await page.close();
   }

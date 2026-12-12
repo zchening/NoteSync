@@ -59,7 +59,6 @@ import type { SyncState } from './sync/fsm.ts';
 import {
   applyDraft,
   clearDraft,
-  discardDraft,
   flushDraft,
   resetDraftSession,
   restoreDraftIfNeeded,
@@ -1605,8 +1604,8 @@ function mountEditor(name: string, initialDoc?: Doc): void {
   //   手输 /MyNote → 解锁进编辑器，URL 不改的话地址栏留大写变体、刷新回口令页。
   //   传参恒为已归一的名字（route/scan 全链 v3.3.5 起小写）；已规范时是无害 no-op。
   history.replaceState({}, '', '/' + encodeURIComponent(name));
-  // 🔴 离线草稿条是常驻 DOM：换笔记先收上一条（是否再弹由 startSyncFor 的裁决决定）。
-  hideDraftBar();
+  // 🔴 裁决卡是常驻 DOM：换笔记先收上一条（它只服务真冲突，草稿冲突不再弹）。
+  hideConflictBar();
   // 🔴 收藏态与收藏夹列表必须在**挂菜单之前**算好：菜单是打开时读这两个值的，
   //   留到 onMenu 回调里算就晚了（那时 innerHTML 已经渲染完，用户会先看到
   //   「收藏笔记」点一下才变「取消收藏」）。
@@ -3682,8 +3681,8 @@ function footFor(s: SyncState): { s: 'connecting' | 'synced' | 'offline'; d?: st
  * 离线草稿（v3.1.1）—— sync/draft.ts 的主流程接入
  * ================================================================== */
 
-/** 草稿条当前挂起的笔记。undefined = 屏上没有草稿条。 */
-let draftConflictNote: string | undefined;
+/** 屏上那张卡是否正挂着真冲突。合并层解除冲突后由 onSnapshot 收起。 */
+let conflictBarShown = false;
 
 /** 正在编辑的笔记（visibilitychange 兜底用——那个监听器拿不到 startSyncFor 闭包里的 name）。 */
 let draftActiveNote: string | undefined;
@@ -3742,15 +3741,27 @@ function flushDraftNow(noteId: string): void {
   void flushDraft(ctx);
 }
 
-/** 弹「保留本机 / 使用云端」。文案在 build.mjs 的静态标记里，这里只管显隐与挂起对象。 */
-function showDraftBar(noteId: string): void {
-  draftConflictNote = noteId;
+/**
+ * 显式那张**真冲突**裁决卡（两台设备改了同一处，合并层报 conflicts）。
+ *
+ * 🔴🔴 2026-12-12 用户拍板：这张卡**不再服务于离线草稿**。
+ *   草稿冲突改走静默采纳（见 startSyncFor），原因是用户原话：
+ *   「动不动就弹出来一个干扰我，让我点」「A 设备输入的文字要自动同步到 B 设备」。
+ *   剩下的唯一用途是 mergeDocs 把两边改同一处判成真冲突 ——
+ *   那时不问他就会静默覆盖掉对方那一版，必须给一个裁决入口。
+ *   文案与按钮取自 copy.ts 的 conflict* 段（与菜单的冲突视图同源）。
+ */
+function showConflictBar(): void {
+  if (conflictBarShown) return;
+  conflictBarShown = true;
+  const msg = document.getElementById('draftMsg');
+  if (msg) msg.textContent = COPY.conflictKicker;
   document.getElementById('draftBar')?.classList.remove('hidden');
 }
 
-/** 收起草稿条。切笔记 / 回首页 / 回落地页都必须调——条是常驻 DOM，忘了收会盖在别的页上。 */
-function hideDraftBar(): void {
-  draftConflictNote = undefined;
+/** 收起裁决卡。切笔记 / 回首页 / 回落地页 / 冲突已解除都必须调——条是常驻 DOM。 */
+function hideConflictBar(): void {
+  conflictBarShown = false;
   document.getElementById('draftBar')?.classList.add('hidden');
 }
 
@@ -3775,6 +3786,9 @@ async function startSyncFor(name: string): Promise<void> {
   //   「保留本机 / 使用云端」由用户裁决，绝不自动覆盖（老项目 v5.49 同一口径）。
   resetDraftSession();
   draftActiveNote = name;
+  // 🔴 裁决基准，**同时**是下面 SyncClient 的合并祖先 —— 两者必须同一个值，
+  //   否则"裁决用云端版、合并用空文档"⇒ 三方合并把每块都记成冲突（DRAFT-E1 实锤）。
+  let syncBase: Doc = mountDocSnapshot ?? emptyDoc();
   {
     // 🔴🔴 v3.1.1 裁决基准修正：缓存 miss 时 unlockIfRemembered 只能回 emptyDoc
     //   （它自己不在线拉，"交给 sync 去拉"——而裁决发生在首拉**之前**）。
@@ -3782,13 +3796,12 @@ async function startSyncFor(name: string): Promise<void> {
     //   重开误弹「检测到同步冲突」）误判成 conflict。此处在线拉一次真云端：
     //   env→解密→parseDoc 成功才替换基准；offline/empty/解不开（口令在别处改过）
     //   一律维持 emptyDoc 走原判 —— 离线时无法验证，保守交用户裁决，无害。
-    let base = mountDocSnapshot ?? emptyDoc();
-    if (canonicalize(base) === canonicalize(emptyDoc())) {
+    if (canonicalize(syncBase) === canonicalize(emptyDoc())) {
       try {
         const remote = await fetchRemote(name, fetch);
         if (remote.kind === 'env') {
           try {
-            base = parseDoc(await decryptString(remote.env, dk.key, 'note'));
+            syncBase = parseDoc(await decryptString(remote.env, dk.key, 'note'));
           } catch {
             /* 解不开（口令已换）：维持 emptyDoc 走原判 */
           }
@@ -3798,18 +3811,50 @@ async function startSyncFor(name: string): Promise<void> {
       }
     }
     // 🔴 v3.1.1 取证：先只读一份草稿明文长度（readDraft 不改状态），再裁决——
-    //   「该弹条没弹」时这行能直接分辨「一致静默清 / 解不开 / 无草稿」三种形状
-    //   （e2e DRAFT-E1 实测就栽在分不清这三种）。盐前缀进日志：盐本就在信封里明文，非新增暴露面。
+    //   「该采纳没采纳」时这行能直接分辨「一致静默清 / 解不开 / 无草稿」三种形状。
+    //   盐前缀进日志：盐本就在信封里明文，非新增暴露面。
     const pre = await readDraft({ noteId: name, dk });
-    const rr = await restoreDraftIfNeeded({ noteId: name, dk }, base);
+    // 🔴🔴 v3.4.11：把「权威本地副本（缓存信封）的写入时刻」作为陈旧界传进去。
+    //   理由见 draft.ts 的 restoreDraftIfNeeded 头注②：挂起期推送成功会留下
+    //   "已完成使命"的镜像草稿，无条件采纳就是拿旧正文盖云端。
+    //   缓存读不到（清过数据/换浏览器）⇒ 不传，退回"没有更好信息就采纳"。
+    const cached = readCache(name);
+    const rr = await restoreDraftIfNeeded(
+      { noteId: name, dk },
+      syncBase,
+      cached ? { staleBefore: cached.savedAt } : undefined,
+    );
     recordFlight(
       'draft:restore',
       rr.kind +
         ' draft=' + (pre ? canonicalize(pre.doc).length : 'x') +
-        ' cloud=' + canonicalize(base).length +
+        ' cloud=' + canonicalize(syncBase).length +
         ' salt=' + dk.saltB64.slice(0, 6),
     );
-    if (rr.kind === 'conflict') showDraftBar(name);
+    if (rr.kind === 'conflict') {
+      // 🔴🔴🔴 用户拍板（2026-12-12）：草稿冲突**永不问用户**，静默本机优先。
+      //
+      //   判据：草稿一定是本机用户自己敲的字，是他最不想丢的东西；
+      //   云端那一版由随后的三方合并 + 自动快照兜住（见 push() 的 onArchive）。
+      //   于是这里只做一件事：把草稿内容装回编辑器（等价于用户点「保留本机」），
+      //   推送交给下面刚建好的 SyncClient —— 它的 base 播种是 `base`（缓存/云端版），
+      //   所以第一轮 pull 就会走 merge-clean → push，用户零点击。
+      //
+      //   🔴 顺序不能反：`applyRemoteDocRef` 必须先发布真源，再 docToLexical 重建树
+      //     （与 setDoc 同一条纪律：树里新增的 span.rem 要能在提醒列表里找到 id，
+      //     否则 normalize 抛 E_SPAN_REM_MISSING ⇒ 状态永停 syncing）。
+      //   🔴 此刻 `draftGateOpen` 还是 false ⇒ 这次回灌触发的 update **不会**被记成
+      //     一份新草稿（否则盘上那份还没推上去的权威副本会被装载回声顶掉，DRAFT-E1 实锤过）。
+      const got = applyDraft(name);
+      if (got) {
+        applyRemoteDocRef?.(got.doc);
+        editor?.update(() => {
+          docToLexical(got.doc);
+        }, { discrete: true });
+        // 🔴 草稿里的裸网址也要亮（与恢复历史版本同一收口，漏掉就是裸文本）。
+        linkifyNowRef?.();
+      }
+    }
   }
   // 🔴 裁决完成才放行草稿写入：此后 update 监听器/离开兜底记的才是真用户编辑。
   //   conflict 时防误清由 pending 闸（draft.ts 形状）继续兜底。
@@ -3821,11 +3866,20 @@ async function startSyncFor(name: string): Promise<void> {
     //   否则每次刚开篇就是"本地有内容、base 是空、远端有内容"
     //   ⇒ 第一个分支与第二个分支都不成立 ⇒ 直接掉进三方合并 ⇒ 必弹冲突。
     //   老项目 index.html:3450 在解锁时就把 lastHtml 设成服务端内容，同款。
-    // 🔴🔴 `mountDocSnapshot` 是 `Doc | undefined`（还没 mount 过就是 undefined），
-    //   而 `SyncDeps.initialDoc?: Doc` 在 exactOptionalPropertyTypes 下**不允许显式传
-    //   undefined**。这里显式判一次：拿不到就不带这个键，让 SyncClient 走
-    //   `emptyDoc()` 兜底 —— 语义与"传 undefined"完全一致，但不违反该开关。
-    ...(mountDocSnapshot ? { initialDoc: mountDocSnapshot } : {}),
+    // 🔴🔴 必须传 `base` 而不是 `mountDocSnapshot`（2026-12-12 e2e DRAFT-E1 实锤）。
+    //
+    //   病灶：缓存 miss 时 `mountDocSnapshot` 是 `emptyDoc()`（记忆解锁拿不到缓存就
+    //   只能回空文档），而裁决基准 `base` 上面已经在线拉成**真云端版**了。
+    //   两个值往不同地方走：
+    //     · 裁决用 base（云端版）⇒ 草稿被判"与云端不一致" ⇒ 采纳（正确）
+    //     · SyncClient 用 mountDocSnapshot（空）⇒ base 播种成空
+    //   ⇒ 第一轮 pull 变成「base=空 / local=草稿 / remote=云端」⇒ 三方合并把**每一块**
+    //     都记成冲突 ⇒ 立刻进 conflict 态。症状就是用户重开笔记先看到自己打的字
+    //     回来了，紧接着弹一张"两台设备同时改了同一处"——比旧版还吓人。
+    //   所以"裁决基准"与"合并祖先"必须是**同一个值**：都用 base。
+    //   🔴 `SyncDeps.initialDoc?: Doc` 在 exactOptionalPropertyTypes 下不允许显式传
+    //     undefined；这里的 syncBase 恒为 `Doc`（emptyDoc 兜底），直接传即可。
+    initialDoc: syncBase,
     key: dk.key,
     dk,
     getDoc: () => window.__NOTESYNC_DOC__?.() ?? emptyDoc(),
@@ -3898,7 +3952,10 @@ async function startSyncFor(name: string): Promise<void> {
       const f = footFor(s.state);
       footStatus(f.s, f.d);
       if (root) root.dataset.syncState = s.state;
+      // 🔴 真冲突才亮卡；一旦合并层解除冲突（任何别的状态）立刻收 ——
+      //   卡是常驻 DOM，不收会盖在正文上（老项目 remoteBar 同款纪律）。
       if (s.state === 'conflict') showConflictHint();
+      else hideConflictBar();
     },
     onError: (msg) => {
       // 🔴🔴 这里**只放用户能据此行动的错误**（口令不对、数据无法解析、429…）。
@@ -3980,8 +4037,19 @@ async function startSyncFor(name: string): Promise<void> {
   const prevHidden = hiddenHandler;
   if (prevHidden) window.removeEventListener('visibilitychange', prevHidden);
   hiddenHandler = () => {
-    if (document.visibilityState !== 'hidden') return;
-    flushDraftNow(name);
+    if (document.visibilityState === 'hidden') {
+      flushDraftNow(name);
+      syncRef?.flushPending();
+      return;
+    }
+    // 🔴🔴 v3.4.11：回到前台补推一次。
+    //   病灶：锁屏/切走那一刻的抢推（keepalive）**不保证成功**（client.ts:1355 自己
+    //   写明了）；被丢掉之后，那一段内容只在本机，要等下一次编辑才会再推 ——
+    //   用户回来的第一件事通常不是打字，而是"看内容对不对"，于是 B 设备就停在旧版。
+    //   `flushPending()` 是幂等的：state 不是 dirty 时它只把 pendingEnv 落缓存，
+    //   不产生任何多余请求（见 client.ts flushPending 的守卫），所以 visible/hidden
+    //   反复触发无害。
+    //   🔴 visible 不是"离开笔记"，同样不许打 markJumped（会破坏返回键抑制判定）。
     syncRef?.flushPending();
   };
   window.addEventListener('visibilitychange', hiddenHandler);
@@ -5574,15 +5642,19 @@ function showConflictHint(): void {
   // 🔴 冲突必须**主动**把用户带到裁决处，不能只在下巴上写一行字。
   //   底栏那行字会被滚动、被切页面、被时间规则重绘冲掉；
   //   而冲突不裁决的后果是"两边内容反复互相覆盖"，用户还以为网络在抽风。
-  //   这里自动打开菜单的冲突视图 —— 一次交互就能改完，不打断编辑。
-  menuRef?.openView('conflict');
+  //
+  // 🔴🔴 2026-12-12：入口从"自动弹菜单的冲突视图"换成**顶部那张裁决卡**。
+  //   理由：菜单一打开就是整屏遮罩，用户说"动不动弹出来干扰我"；
+  //   而真冲突需要的只是两个按钮，卡就够。菜单的冲突视图仍保留为手动入口
+  //   （menuState.conflicts 已填好，用户自己点进去就能看到）。
+  showConflictBar();
 }
 
 /** 口令错 / 数据坏 —— 同一句话，不区分（ARCH 安全不变量：区分开等于给暴力破解 oracle） */
 const PASS_ERROR = '口令不对，或数据无法解密';
 
 function showLanding(): void {
-  hideDraftBar(); // 🔴 草稿条是常驻 DOM，离开编辑器必须收（否则盖在落地页上）
+  hideConflictBar(); // 🔴 裁决卡是常驻 DOM，离开编辑器必须收（否则盖在落地页上）
   buildLanding(app, {
     onOpen: (name, isEgg) => {
       if (isEgg) {
@@ -5603,13 +5675,13 @@ function showLanding(): void {
 }
 
 function showHome(): void {
-  hideDraftBar(); // 🔴 同 showLanding：常驻 DOM 不收会盖在首页上
+  hideConflictBar(); // 🔴 同 showLanding：常驻 DOM 不收会盖在首页上
   buildHome(app);
   goto('home');
 }
 
 function showPass(name: string): void {
-  hideDraftBar(); // 🔴 同 showLanding：口令页不许残留上一条的草稿条
+  hideConflictBar(); // 🔴 同 showLanding：口令页不许残留上一条的卡
   buildPass(app, {
     onSubmit: async (pass) => {
       // 🔴🔴 这里必须真解锁，**不能**先放行再补。
@@ -5876,29 +5948,19 @@ function boot(): void {
   //   **绝不会变成解锁失败** —— 所以这里不判返回值、不弹错。
   installKdfWorker();
   applyTheme();
-  // 🔴 离线草稿条（v3.1.1）：两个裁决按钮的监听只挂一次（标记是 build.mjs 静态壳）。
-  //   「保留本机」= applyDraft 拿草稿内容回灌（与 restoreHistVersion 同一条链：
-  //   docToLexical 触发的 update 会自动把真源写回 latestDoc，canonical 比较判定
-  //   内容真变 ⇒ 自动 noteEdit 走正常推送链，不另开第二条推送路径）；
-  //   🔴 **绝不在推送成功前 clearDraft** —— 草稿此刻仍是唯一底线（draft.ts 红线），
-  //   清理由 onArchive 在推送成功后完成。
+  // 🔴 真冲突裁决卡的两个按钮（2026-12-12 起这张卡只服务真冲突，见 showConflictBar）。
+  //   两条都是**状态机**的动作，不自己动编辑器：
+  //     「保留本机」= resolve-local（回 dirty 并立刻重推本机这一版）；
+  //     「使用云端」= resolve-remote（把编辑器回灌成 base 那一版，再拉一次对齐）。
+  //   🔴 与草稿无关：草稿冲突已在 startSyncFor 静默处理，这里绝不许出现
+  //     applyDraft / clearDraft / discardDraft —— 那会让"静默"变成"静默两次"。
   document.getElementById('draftRestore')?.addEventListener('click', () => {
-    const noteId = draftConflictNote;
-    hideDraftBar();
-    const got = noteId ? applyDraft(noteId) : undefined;
-    const ed = editor;
-    if (!got || !ed) return;
-    ed.update(() => {
-      docToLexical(got.doc);
-    }, { discrete: true });
-    // 🔴 草稿里的裸网址也要亮（与恢复历史版本同一收口，漏掉就是裸文本）。
-    linkifyNowRef?.();
+    hideConflictBar();
+    syncRef?.resolveKeepLocal();
   });
-  // 「使用云端」= 丢弃草稿，编辑器保持云端内容不动。
   document.getElementById('draftDiscard')?.addEventListener('click', () => {
-    const noteId = draftConflictNote;
-    hideDraftBar();
-    if (noteId) discardDraft(noteId);
+    hideConflictBar();
+    syncRef?.resolveKeepRemote();
   });
   // 🔴 隐藏的 file input 必须在启动时就建好（见 ensureUploadInput 的注释）：
   //   懒创建会让"第一次点击"成为唯一能走通的机会，一旦那次失败按钮就永久是死的。

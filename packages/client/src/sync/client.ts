@@ -156,6 +156,20 @@ export interface SyncDeps {
 
 /** 去抖：停止输入多久后推送 */
 const PUSH_DEBOUNCE_MS = 700;
+
+/**
+ * 🔴🔴 去抖**上限**（v3.4.11，2026-12-12 用户报障）。
+ *
+ * 病灶：纯去抖的语义是"每次编辑把定时器重置"，于是只要用户一直在敲，定时器就
+ *   一直往后推，**永远不推**。手机上边想边打是常态 ⇒ B 设备半天看不到新内容；
+ *   A 端一锁屏就只剩一份本地草稿，下次打开还得靠兜底找回。
+ *   用户的诉求原话：「A 设备输入的文字，能自动同步到 B 设备」。
+ *
+ * 取值：2000ms。比一次正常停顿（700ms）长，不会把一句话拆成两次推送；
+ *   又比"用户感觉不到延迟"短，最坏情况下 B 设备 2 秒后一定收到。
+ *   🔴 到点必推是**硬语义**，不许再加"门控/顺延"（见 schedulePush 的注释）。
+ */
+const PUSH_MAX_WAIT_MS = 2000;
 /**
  * 🔴 轮询基线间隔（老项目 `POLL_INTERVAL = 2000`）。
  * 2 秒是老项目在 v10 之后定稿的值，本项目照抄**不做"优化"**——
@@ -299,6 +313,12 @@ export class SyncClient {
   private state: SyncState = 'locked';
   private snap: SyncSnapshot = snapshotOf('locked');
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * 🔴 去抖上限的时间点（见 PUSH_MAX_WAIT_MS）。
+   *   `undefined` = 当前没有待推的编辑；有值 = "最晚这个时刻必须推一次"。
+   *   只在 `schedulePush` 里设置、在定时器触发时清空 —— 单一责任位置。
+   */
+  private pushDeadline: number | undefined;
   /**
    * 🔴 待落本地缓存的密文信封（由 `noteEdit` → `stageEnv` 提前备好）。
    * 页面卸载时 `flushPending` 直接拿它写 localStorage，不等去抖也不等网络。
@@ -817,12 +837,45 @@ export class SyncClient {
    *   远端为空不覆盖本机 + 合并结果与本机一致就不回灌。
    */
   private schedulePush(): void {
+    // 🔴🔴 v3.4.11：去抖 + **上限**（见 PUSH_MAX_WAIT_MS 的注释）。
+    //   记账口径：`pushDeadline` 从"第一次变脏"起算，期间每次编辑只把**下限**
+    //   往后推（去抖），但绝不越过 `pushDeadline`。于是：
+    //     · 停顿 700ms ⇒ 正常推（一条一句，不碎推）；
+    //     · 一直不停 ⇒ 到 deadline 那一刻必推（B 设备最多等 2s）。
+    //   🔴 不改 `if (this.state !== 'dirty') return` 这一句：到点时若状态已被
+    //     别的路径改掉（pushing/syncing），说明内容正在飞或刚拉回，这次不推是对的。
+    //     deadline 在这里清掉，下一次编辑重新起算 —— 不会出现"过期 deadline
+    //     让后面每次都 0ms 立刻推"的连环推。
+    const now = Date.now();
+    if (this.pushDeadline === undefined) this.pushDeadline = now + PUSH_MAX_WAIT_MS;
     if (this.pushTimer !== undefined) clearTimeout(this.pushTimer);
+    const delay = Math.max(0, Math.min(PUSH_DEBOUNCE_MS, this.pushDeadline - now));
     this.pushTimer = setTimeout(() => {
       this.pushTimer = undefined;
+      this.pushDeadline = undefined;
+      // 🔴🔴 v3.4.11 到点必推：**不能只看 `state === 'dirty'`**。
+      //
+      //   实测（探针 2026-12-12）：2 秒轮询每轮都会 `dirty --remote-arrived--> syncing
+      //   --pulled--> idle`（服务端还没有这篇 / 远端恰好等于 base 时都会走"迟到结论"
+      //   那条边）。于是**定时器到点那一刻状态常常已经不是 dirty**，旧写法在这里
+      //   `return` 就白扔一次推送 —— 表现正是"边打边等，B 设备一直收不到"。
+      //
+      //   正确判据是**本地有没有未推送的改动**（`local` 与 `base` 是否不同），状态只是
+      //   它的附属信号。真有改动就把状态拉回 dirty（idle/offline/syncing/pushing 都有
+      //   `edit` 边），再推一次。
+      //   🔴 conflict 例外：用户还没拍板时**不许自己改文档/推覆盖**（fsm 故意没有
+      //     conflict--edit--> 边）；那种情况用户一打字或一点裁决就有出路，这里直接返回。
+      const local = this.d.getDoc();
+      if (this.state !== 'conflict' && !eq(local, this.base)) {
+        if (this.state !== 'dirty') this.send('edit');
+        if (this.state === 'dirty') {
+          this.pushFromTimer();
+          return;
+        }
+      }
       if (this.state !== 'dirty') return;
       this.pushFromTimer();
-    }, PUSH_DEBOUNCE_MS);
+    }, delay);
   }
 
   /**
@@ -929,6 +982,9 @@ export class SyncClient {
       this.pendingEnv = undefined;
     }
     if (this.state !== 'dirty') return;
+    // 🔴 抢推是"立刻推"，不能再等去抖上限：deadline 一起清掉，
+    //   否则下一次编辑拿着过期 deadline 会算出 0ms 延迟（连环推）。
+    this.pushDeadline = undefined;
     this.pushFromTimer();
   }
 

@@ -443,12 +443,11 @@ export const COPY = {
   conflictKeepRemote: '使用云端',
   conflictEmpty: '当前没有冲突',
 
-  /* 离线草稿条（v3.1.1）：老项目 #draftBar（index.html:722-723）逐字同款。
-     🔴 bj 没有 baseV 语义（sync/draft.ts 头注），无法区分「他端已更新」与
-     「本机离线草稿」，所以固定用老项目 baseV 相同分支的那句正文——
-     它在两种情况下都为真（草稿确实在本机、确实与当前内容不一致）。 */
-  draftBarTitle: '检测到同步冲突',
-  draftBarMsg: '发现本机有一份离线草稿，与当前内容不一致',
+  /* 🔴 2026-12-12：离线草稿条的两句文案（draftBarTitle/draftBarMsg）已删除。
+     原因：草稿冲突改成**静默本机优先**（用户拍板"别动不动弹出来让我点"），
+     那道 UI 不再存在。这张卡（#draftBar）此后只服务真冲突，
+     文案统一取上面的 conflictTitle / conflictKicker / conflictKeep*。
+     —— 留着旧文案等于给"再弹一次草稿条"留一条可用的假门。 */
 
   /* 提醒：响铃卡片（老项目 remCard，页内主通道 —— 无论通知权限如何都弹） */
   remCardTitle: '提醒',

@@ -60,3 +60,30 @@ test('PUSHREL-04: hidden 处理器随笔记切换换绑（pagehide 同款事故�
   assert.match(main, /removeEventListener\('visibilitychange', prevHidden\)/);
   assert.match(main, /addEventListener\('visibilitychange', hiddenHandler\)/);
 });
+
+/* ================= PUSHREL-05 去抖上限（2026-12-12） ================= */
+
+test('PUSHREL-05: 去抖必须有上限（连续打字不许无限顺延 → B 设备永远看不到）', () => {
+  assert.match(client, /PUSH_MAX_WAIT_MS\s*=\s*\d+/, '必须有 PUSH_MAX_WAIT_MS 常量');
+  const fn = client.match(/private schedulePush\(\): void \{[\s\S]*?\n  \}/);
+  assert.ok(fn, 'schedulePush 缺失');
+  // 🔴 判据钉语义不钉行号：定时器延迟必须由「上限剩余时间」参与计算，
+  //   否则就是旧的纯重置语义（每次编辑把 700ms 重新计时，永远不会到点）。
+  assert.match(fn[0], /PUSH_MAX_WAIT_MS/, 'schedulePush 必须用上限计算延迟');
+  assert.match(fn[0], /pushDeadline/, 'schedulePush 必须记账"最晚什么时候必须推"');
+});
+
+test('PUSHREL-06: 回到前台也要补推一次（上次锁屏抢推被系统丢掉的那一段）', () => {
+  const handler = main.match(/hiddenHandler\s*=\s*\(\)\s*=>\s*\{[\s\S]*?\n  \};/);
+  assert.ok(handler, '模块级 hiddenHandler 缺失');
+  // hidden 分支必须显式判 —— 它的另一支就是"回到前台"
+  assert.match(handler[0], /visibilityState\s*===\s*'hidden'/, 'hidden 分支要显式判');
+  // 🔴 判据钉"return 之后还有一次 flushPending"：只数总数的话，
+  //   把 visible 分支删掉、把 hidden 里的调用写两遍也能骗绿。
+  assert.match(
+    handler[0],
+    /return;[\s\S]{1,800}syncRef\?\.flushPending\(\)/,
+    'return 之后（即回到前台）必须补推一次',
+  );
+  assert.doesNotMatch(handler[0], /markJumped/, 'visible 不是离开笔记，同样不许打跳转标记');
+});

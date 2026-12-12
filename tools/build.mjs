@@ -244,13 +244,15 @@ html, body { margin: 0; height: 100%; }
 <body>
 <div id="boot">载入中…</div>
 <div id="app"></div>
-<!-- 🔴 离线草稿条（v3.1.1）：老项目 index.html:720-727 #draftBar 逐字同款
-     （标记/文案归属见 ui/copy.ts 的 draftBar 段与 sync/draft.ts 文件头）。
-     hidden 起步：只有 startSyncFor 的 restoreDraftIfNeeded 判出冲突才摘掉。 -->
+<!-- 🔴 真冲突裁决卡（原 #draftBar）：2026-12-12 起**只服务"两台设备改了同一处"**。
+     离线草稿冲突已改为静默本机优先、零点击自动推送 —— 用户拍板「别动不动弹出来让我点」，
+     所以这里不再有草稿的任何入口与文案（旧草稿条那两句标题/正文已从 copy.ts 删除）。
+     hidden 起步：只有 mergeDocs 真的报 conflicts 时，showConflictBar() 才摘掉。
+     文案与 copy.ts 的 conflictTitle / conflictKicker 逐字同源（菜单冲突视图共用）。 -->
 <div id="draftBar" class="conflictbar hidden">
   <div class="confcard">
-    <div class="conf-title">检测到同步冲突</div>
-    <div class="conf-msg" id="draftMsg">发现本机有一份离线草稿，与当前内容不一致</div>
+    <div class="conf-title">同步冲突</div>
+    <div class="conf-msg" id="draftMsg">两台设备同时改了同一处，请选保留哪一份：</div>
     <div class="conf-btns"><button type="button" id="draftRestore">保留本机</button><button type="button" id="draftDiscard">使用云端</button></div>
   </div>
 </div>

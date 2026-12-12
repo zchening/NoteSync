@@ -206,6 +206,38 @@ test('S5-N5 连续打字只推一次（去抖 700ms）', async (tc) => {
   assert.equal(posts.length, 1, `20 次编辑应只推 1 次，实际 ${posts.length}`);
 });
 
+/* ---------------- N5b 去抖最长等待（2026-12-12 新增） ---------------- */
+
+test('S5-N5b 🔴🔴 连续打字不停顿也必须在 PUSH_MAX_WAIT 内推一次（去抖不许无限顺延）', async (tc) => {
+  // 🔴 病灶（用户报障原话「A 设备输入要自动到 B 设备」）：
+  //   纯去抖的重置语义 = 只要用户还在敲，定时器就一直往后推，**永远不推**。
+  //   手机上"边想边打"是常态，于是 B 设备半天看不到新内容，A 端一锁屏就只剩草稿。
+  //   所以必须有一条**上限**：从第一次脏起算，到点必定推一次。
+  const h = fakeFetch([]);
+  // 这一个 handler 服务所有请求（拉 / 推都回 200 空体：新笔记形状）
+  const f = async (url, init) => {
+    h.calls.push({ url, init, method: (init && init.method) || 'GET' });
+    return { ok: true, status: 200, text: async () => '', json: async () => ({}) };
+  };
+  globalThis.fetch = f;
+  const t = await mkClient(tc, []);
+  t.setDoc(docOf('边想边打'));
+  await t.c.start();
+
+  // 每 200ms 打一次，持续 4s（远超 2s 上限）——纯去抖下 POST 数会是 0
+  for (let i = 0; i < 20; i++) {
+    t.c.noteEdit();
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  t.c.noteEdit();
+  await new Promise((r) => setTimeout(r, 400));
+
+  const posts = h.calls.filter((x) => x.method === 'POST');
+  assert.ok(posts.length >= 1,
+    `🔴 连续打字 4 秒一个 POST 都没发：去抖被无限顺延，B 设备永远看不到（实际 ${posts.length}）`);
+});
+
+
 /* ---------------- N6 远端没动 ---------------- */
 
 test('S5-N6 远端 == base → 本地原样保留（不覆盖）', async (tc) => {
