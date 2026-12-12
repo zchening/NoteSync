@@ -31,14 +31,14 @@ App 首屏占 `/write`（`HOME_PATH`，不是笔记名），笔记直链是 `/<�
 ## 环境
 
 ```bash
-# 🔴 必须用受管 node 的绝对路径，不要裸 node（版本与模块解析都依赖它）
-NODE="C:/Users/zchen/.workbuddy/binaries/node/versions/22.22.2-6/node.exe"
-
+# 🔴 必须用受管 node，不要裸 node（版本与模块解析都依赖它）。
+#   版本号随 WorkBuddy 升级漂移（22.22.2→22.23.4 实锤），别把具体版本写死在脚本里；
+#   PATH 里的 node 就是受管版本（`command -v node` 指向 .workbuddy/binaries 下）。
 cd D:/Users/zchen/Documents/TraeProject/notesync-bj
-"$NODE" node_modules/typescript/bin/tsc --noEmit -p tsconfig.json   # typecheck（根配置；mcp/server 另有 tsconfig.mcp/server.json，一键 `npm run typecheck` 三个全跑）
-"$NODE" tools/build.mjs                                              # 产物 → www/
-cd packages/client && "$NODE" --test test/*.test.mjs                 # 单测
-"$NODE" --test --test-concurrency=6 test/e2e/*.test.js               # e2e（约 3 分钟）
+node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json   # typecheck（根配置；mcp/server 另有 tsconfig.mcp/server.json，一键 `npm run typecheck` 三个全跑）
+node tools/build.mjs                                              # 产物 → www/
+cd packages/client && node --test test/*.test.mjs                 # 单测
+node --test --test-concurrency=6 test/e2e/*.test.js               # e2e（约 3 分钟）
 ```
 
 ⚠️ **e2e 必须 `--test-concurrency=6`**：24 个文件串行会超时。
@@ -133,6 +133,6 @@ git push origin main
 | `ARCH.md` | 架构、五层依赖、19 项冻结决定、五条红线、安全不变量、机械止损判据 |
 | `docs/replication-discipline.md` | 与老项目对齐时的判读方法与陷阱（**动手改 UI 前必读**） |
 | `docs/gotchas.md` | 量化金标速查（菜单/弹窗/折叠/顶栏/底栏/图标的实测值） |
-| `docs/image-ime-pipeline.md` | **图片双通道**（同源主 + 图床备 + 三态渲染 + `/api/img` 契约）与**输入法三条把拼音写进正文的路径**（改图片/输入前必读） |
+| `docs/image-ime-pipeline.md` | **图片双通道**（同源主 + 图床备 + 三态渲染 + `/api/img` 契约）、**图片与折叠组**（吸收/插入两条通道、`$insertNodes` 组内静默失败）与**输入法三条把拼音写进正文的路径**（改图片/折叠/输入前必读） |
 | `docs/replication-checklist.md` | 改完 UI 逐项过的核对清单 + 探针写法 |
 | `README.md` | 普通人看得懂 / 专业 两块说明 + 简洁版更新历史 |

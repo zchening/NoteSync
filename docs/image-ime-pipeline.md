@@ -82,6 +82,44 @@
 
 ---
 
+## 一·五、图片与折叠组（2026-12-12，v3.4.11~v3.4.12）
+
+图片能进折叠组，靠的是两条独立通道都通；断任何一条，用户都会遇到"图片进不了组"。
+
+### 数据层（本来就支持，别重复建设）
+
+真源 `fold.children` 是 `Block[]` 不限类型，`{t:'fold',children:[...,{t:'img'}]}` 在
+schema/validate/canonical/merge/序列化往返/MCP HTML 导出/收起 CSS（`.ns-fold[data-open=false] > :not(:first-child){display:none}`）全链路合法。收起时图片必须是**非首子节点**才会隐藏（fold 的 index 0 恒为标题段，图片从 index 1 起，天然满足）。
+
+### 吸收通道（v3.4.11）：建组那一刻图片进组
+
+`behaviors.ts` 的 `$collectFoldAbsorb` 吸收把手下方兄弟块。图片是 `ImageBlockNode`
+（**DecoratorNode**，`isInline()=false`、`getTextContent()=''`、type=`'image-block'`）：
+
+- 🔴 循环入口必须同时认 `$isElementNode(cur) || $isImageBlockNode(cur)`——只认 ElementNode 会在图片处 break，图片连同它后面的正文一起掉出组（吸收提前终止）。
+- R1~R3 三条边界（闭合锚 / 下一把手 / 空行）逐字不动；`absorbed` 类型放宽 `LexicalNode[]`，闭合锚与 `$hasImageChild` 入参用 `$isElementNode` 收窄。
+- 🔴 实测：额外的 `isImage` 空行豁免是**冗余**（`$isElementNode` 守卫已把图片挡在空行判定外），别加回来——变异验证撤掉它判据不红。
+
+### 插入通道（v3.4.12）：光标在组内上传，图片落组内
+
+`image/upload.ts` 的 `insertImageAtCaret` 是 file input / 粘贴 / 拖拽三条用户路径的唯一插入点：
+
+- 🔴🔴 **绝不能对组内选区用 `$insertNodes`**：真浏览器 e2e 实测（2026-12-12 DIAG 探针），选区位于 FoldNode 内段落时 `$insertNodes(块级 Decorator)` **静默失败**——异常被 Lexical 的 update 吞进 `_onError`，不抛给调用方、console 无错、无 toast，`handleImageUpload` 照常走成功分支，**图片凭空消失**。同一页面选区在 root 段落则完全正常。headless 单测测不出（headless 下 `$insertNodes` 会把图插到 root，行为与真浏览器分叉）——**这类判据必须落 e2e**。
+- 静默失败三件套（诊断口诀）：**无提示条 + MutationObserver 空 + 真源无变化** ⇒ 直接怀疑 update 吞异常。
+- 修法：组内选区走 `para.insertAfter(node)`（新建游离 ImageBlockNode，headless+e2e 双实测可用；behaviors.ts 记的「insertAfter 游离目标 no-op」坑是 replace/$insertNodes 场景，不适用此处）。插入后**刻意不动选区**——用户光标留在原段落，上传完成不打断打字。
+- 组外路径保持 `$insertNodes` 不变；无选区保持追加文末。
+- `$getParentFold` 在 `nodes.ts`（从 behaviors.ts 上移），upload/behaviors 共用一份。
+
+### 判据索引
+
+| 前缀 | 文件 | 钉什么 |
+|---|---|---|
+| `FOLD-IMG` | `client/test/fold-absorb.test.mjs` | 01 建组吸收图片+正文 / 02 图片后空行仍截断（R2 反向闸） |
+| `IMG-FOLD` | `client/test/img-insert-fold.test.mjs` | 01 组内正文段插图进组 / 02 组外插图不进组（反向闸）/ 03 标题行插图进组 |
+| `FOLD-16` | `client/test/e2e/11-fold-autocreate.test.js` | 真浏览器组内上传落组内（钉真源任意位置出 img——**判据等待别只扫顶层 blocks**） |
+
+---
+
 ## 二、输入法链路：三条把拼音写进正文的路径
 
 症状一句话：**打拼音的过程中，正文里出现了字母串**（如 `zhe'liang'ge`）。
