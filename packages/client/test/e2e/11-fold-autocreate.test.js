@@ -628,3 +628,50 @@ test('FOLD-15 🔴🔴 图片块应被吸进折叠组（真浏览器，非钩子
     await page.close();
   }
 });
+
+test('FOLD-16 🔴🔴 光标在折叠组内上传图片：图片必须进组（当前实现必红）', async () => {
+  // 用户真实路径：建组 → 光标点进组内正文 → file input 上传。
+  // 🔴 根因判据：$insertNodes 对块级图片恒插成 root 直属块，不看光标在不在 FoldNode 内。
+  const page = await openEditor(h.browser(), h.baseUrl(), 'f16', 'pw');
+  try {
+    await page.click('.ns-editor');
+    await page.keyboard.type('[折叠]图组', { delay: 20 });
+    await waitFold(page, 1);
+
+    // 光标点进组内正文段（非标题行）
+    await page.click('.ns-fold > :not(:first-child)');
+
+    await attachImageForFold(page);
+    // 🔴 等图片出现在真源**任意位置**：修复生效时它在 fold.children 里，
+    //   顶层扫描会永远等不到（判据自己先踩过这个坑）。
+    await withTimeout(
+      page.waitForFunction(
+        () => {
+          const bs = window.__NOTESYNC_DOC__().blocks || [];
+          if (bs.some((b) => b.t === 'img')) return true;
+          return bs.some(
+            (b) => b.t === 'fold' && (b.children || []).some((c) => c && c.t === 'img'),
+          );
+        },
+        null,
+        { timeout: 8000 },
+      ),
+      8000,
+      '图片应插入真源（顶层或折叠组内）',
+    );
+
+    const doc = await page.evaluate(() => window.__NOTESYNC_DOC__());
+    const fold = (doc.blocks || []).find((b) => b.t === 'fold');
+    assert.ok(fold, '应有 fold，真源=' + JSON.stringify(doc));
+    const kids = fold.children || [];
+    assert.ok(
+      kids.some((c) => c && c.t === 'img'),
+      '光标在组内上传的图片必须进 fold.children，实际=' + JSON.stringify(kids) +
+        ' root=' + JSON.stringify(doc.blocks),
+    );
+    const topImg = (doc.blocks || []).filter((b) => b.t === 'img').length;
+    assert.equal(topImg, 0, '图片不许留在 root，顶层 img 数=' + topImg);
+  } finally {
+    await page.close();
+  }
+});

@@ -35,8 +35,14 @@
  *   语义上正好匹配。
  */
 
-import { $createImageBlockNode } from '../nodes.ts';
-import { $getSelection, $isRangeSelection, $insertNodes, $createParagraphNode } from 'lexical';
+import { $createImageBlockNode, $getParentFold } from '../nodes.ts';
+import {
+  $getSelection,
+  $isElementNode,
+  $isRangeSelection,
+  $insertNodes,
+  $createParagraphNode,
+} from 'lexical';
 import type { LexicalEditor } from 'lexical';
 import { dualUpload } from './dual-upload.ts';
 
@@ -248,6 +254,27 @@ export function insertImageAtCaret(editor: LexicalEditor, url: string, backup = 
       const sel = $getSelection();
       const node = $createImageBlockNode(url, '', backup);
       if ($isRangeSelection(sel)) {
+        const anchor = sel.anchor.getNode();
+        const para = $isElementNode(anchor) ? anchor : anchor.getParent();
+        // 🔴🔴 光标在折叠组内：显式插到光标段落之后（成为 FoldNode 的 child）。
+        //
+        //   绝不能走下方 $insertNodes —— 真浏览器 e2e 实测（2026-12-12，DIAG 探针）：
+        //   选区位于 FoldNode 内段落时 $insertNodes(块级 Decorator) **静默失败**：
+        //   异常被 Lexical 的 update 吞进 _onError（不抛给调用方、console 无错），
+        //   handleImageUpload 照常走成功分支 → 图片凭空消失，用户零感知。
+        //   同一页面选区在 root 段落时 $insertNodes 一切正常 —— 失败只在组内。
+        //
+        //   insertAfter 一个新建（游离）ImageBlockNode 已实测可用（headless + e2e）：
+        //   节点挂载为 para 的兄弟（即 FoldNode 的 child）。behaviors.ts 记过的
+        //   「insertAfter 对游离目标 no-op」坑是 replace/$insertNodes 场景，
+        //   不适用于本调用（判据 IMG-FOLD-01/03、FOLD-16 钉死）。
+        //
+        //   刻意**不动选区**：上传是异步完成，用户光标留在原段落继续打字，
+        //   图片出现在光标段落的下一行 —— 上传完成不打断输入。
+        if (para && $getParentFold(para) !== null) {
+          para.insertAfter(node);
+          return;
+        }
         $insertNodes([node]);
         return;
       }

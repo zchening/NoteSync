@@ -114,7 +114,13 @@ import { signal } from '@lexical/extension/signals.js';
  */
 const HISTORY_MERGE_DELAY_MS = 300;
 
-import { $createFoldNode, $isFoldNode, $isImageBlockNode, type FoldNode } from './nodes.ts';
+import {
+  $createFoldNode,
+  $isFoldNode,
+  $isImageBlockNode,
+  $getParentFold,
+  type FoldNode,
+} from './nodes.ts';
 import { spansToNodes } from './serialize.ts';
 import { registerLinkify } from './linkify/deferred.ts';
 import { dismissKeyboardForTouch } from './platform/touch.ts';
@@ -1598,14 +1604,5 @@ function $parkCaretOnFoldHead(fold: FoldNode): void {
   $setSelection(next);
 }
 
-/** 从任意节点向上找到最近的 FoldNode（点标题时命中的是 head 段落本身，不是 FoldNode）。 */
-function $getParentFold(node: LexicalNode | null): FoldNode | null {
-  let cur: LexicalNode | null = node;
-  // 上限 5 层：DOM 单层（.ns-fold > 标题段落 / 正文段落），节点树上最多两层。
-  //   设上限是为了在「DOM 与节点树失配」时能退出，而不是死循环。
-  for (let i = 0; i < 5 && cur; i += 1) {
-    if ($isFoldNode(cur)) return cur;
-    cur = cur.getParent();
-  }
-  return null;
-}
+// $getParentFold 已上移到 nodes.ts（fold 节点的查询归节点文件）；
+// upload.ts 组内插图也用它，单一实现。
