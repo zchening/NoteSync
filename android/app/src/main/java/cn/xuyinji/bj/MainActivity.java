@@ -174,15 +174,30 @@ public class MainActivity extends BridgeActivity {
 
         // v5.53：返回键接 WebView 历史——Capacitor 不接管返回键，默认 finish 直接回桌面。
         // 笔记页按返回 → 回首页（自动跳转时 assign 留下的历史）；首页再按 → 退出。
+        // 2026-12-24 修：弹窗打开时先关一层弹窗，不直接退出整个 App。
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
                 WebView wv = (bridge != null) ? bridge.getWebView() : null;
-                if (wv != null && wv.canGoBack()) {
-                    wv.goBack();
-                } else {
-                    finish();
-                }
+                if (wv == null) { finish(); return; }
+                // 弹层是 WebView 内 DOM，原生看不到；先问页面有没有可见弹层并派发 Escape
+                // （各弹层已有 Escape 关闭口径），没关掉再退回 WebView 历史 / 退出。
+                String js = "(function(){"
+                    + " var SEL='.mask:not(.hidden),[role=\"dialog\"]:not(.hidden)';"
+                    + " function vis(){return Array.prototype.filter.call(document.querySelectorAll(SEL),function(el){"
+                    + "  var s=window.getComputedStyle(el);"
+                    + "  return s.display!=='none'&&s.visibility!=='hidden'&&el.getClientRects().length>0;});}"
+                    + " var before=vis(); if(!before.length) return '0';"
+                    + " document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));"
+                    + " if(vis().length<before.length) return '1';"
+                    + " var m=vis()[0]; if(m){"
+                    + "  var b=m.querySelector('.box-x,[aria-label=\"关闭\"],[data-close],.modal-x');"
+                    + "  if(b){b.click(); return '1';}}"
+                    + " return '0';})()";
+                wv.evaluateJavascript(js, value -> {
+                    if ("\"1\"".equals(value) || "1".equals(value)) return;
+                    if (wv.canGoBack()) wv.goBack(); else finish();
+                });
             }
         });
 
