@@ -75,7 +75,8 @@ def ssh_run(cmd, tries=3):
 def scp_put(local, remote, tries=3):
     last = ""
     for i in range(tries):
-        r = _run(["scp", "-q"] + SSH_OPTS + [local, "%s@%s:%s" % (USER, HOST, remote)])
+        # -O：Windows OpenSSH 服务器 SFTP 子系统不可用，必须走 legacy scp
+        r = _run(["scp", "-O", "-q"] + SSH_OPTS + [local, "%s@%s:%s" % (USER, HOST, remote)])
         if r.returncode == 0:
             return
         last = (r.stderr or "").strip()
@@ -180,6 +181,12 @@ def main():
     # 🔴🔴 倒装顺序：两个 APK 先就位，latest_app.json 最后落。
     #   latest.apk 覆盖式（旧壳/手输链接兼容）
     remote_latest = REMOTE_DEPLOY + r"\apk\latest.apk"
+    # 🔴 2026-12-24 修：覆盖了半年多的 latest.apk 会被系统/下载进程锁住，
+    # scp 直写报 dest open Failure / Broken pipe。先在远端把旧文件改名腾出路径，再传新文件。
+    # 路径用正斜杠 + PowerShell 单引号，避开远端 cmd 的反斜杠转义问题。
+    ssh_run('powershell -NoProfile -Command "Rename-Item -LiteralPath \'%s\' '
+            '-NewName \'latest.prev.apk\' -ErrorAction SilentlyContinue"'
+            % remote_latest.replace("\\", "/"))
     print("[srv] 上传 apk/latest.apk …")
     scp_put(LOCAL_APK, remote_latest)
     rs = remote_size(remote_latest)
