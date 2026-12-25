@@ -244,7 +244,9 @@ export function buildDiagPanel(host: HTMLElement, deps: DiagDeps, hooks: {
       canShare?: (data: { files: File[] }) => boolean;
       share?: (data: { files: File[]; title?: string }) => Promise<void>;
     };
-    if (typeof nav.share === 'function' && typeof nav.canShare === 'function') {
+    const isMobileWeb = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+      || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    if (isMobileWeb && typeof nav.share === 'function' && typeof nav.canShare === 'function') {
       try {
         const file = new File([txt], name, { type: 'text/plain' });
         if (nav.canShare({ files: [file] })) {
